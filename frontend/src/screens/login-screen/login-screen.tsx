@@ -41,13 +41,14 @@ export default function LoginScreen() {
       <section className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-ink-900 p-12 text-white lg:flex">
         <AP_Logo inverted />
         <div>
+          {/* Apex's own tagline, so the portal and apexlb.tech say the same thing. */}
           <p className="text-4xl leading-tight font-bold">
-            The right team
+            Intelligent systems.
             <br />
-            makes the <span className="text-brand-500">difference.</span>
+            Real <span className="text-brand-500">momentum.</span>
           </p>
           <p className="mt-4 max-w-md text-brand-100">
-            Tasks, schedules and the org chart in one place, without sending PDFs around.
+            Requests, tasks, schedules and the org chart, in one place.
           </p>
         </div>
         <p className="text-xs text-brand-200">Apex · Internal team portal</p>
