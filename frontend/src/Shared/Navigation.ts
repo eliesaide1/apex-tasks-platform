@@ -1,8 +1,28 @@
 // Single source of truth for the sidebar. `access` hides items the user cannot open.
-export type NavAccess = "all" | "manager" | "admin";
+//
+// "sales" and "marketing" hide a board from the function it does not belong to: sales has
+// no use for the content calendar and marketing has none for the prospect list. The
+// admins see both, since they are watching the whole company.
+//
+// This is tidying, not a permission: both boards already return only what belongs to the
+// person asking, so a hidden item exposes nothing even if somebody types the URL.
+export type NavAccess = "all" | "manager" | "admin" | "sales" | "marketing";
 
 export type NavItem = { href: string; label: string; icon: string; access: NavAccess };
 export type NavSection = { title: string; items: NavItem[] };
+
+/**
+ * Whether a department counts as sales or as marketing.
+ *
+ * Matched on the department's *name*, because departments are created in the app rather
+ * than shipped in code, and loosely, so renaming "Marketing" to "Marketing & Content"
+ * does not silently hide the board from the people who need it.
+ */
+export function inFunction(departmentName: string | null | undefined, access: "sales" | "marketing") {
+  const n = (departmentName ?? "").toLowerCase();
+  if (!n) return false;
+  return access === "sales" ? n.includes("sales") : n.includes("marketing") || n.includes("content");
+}
 
 export const NAV: NavSection[] = [
   {
@@ -11,8 +31,8 @@ export const NAV: NavSection[] = [
       { href: "/", label: "Dashboard", icon: "LayoutDashboard", access: "all" },
       { href: "/my-week", label: "My week", icon: "CalendarCheck", access: "all" },
       { href: "/tasks", label: "Tasks", icon: "ListTree", access: "all" },
-      { href: "/leads", label: "Sales", icon: "Target", access: "all" },
-      { href: "/content", label: "Content", icon: "Clapperboard", access: "all" },
+      { href: "/leads", label: "Sales", icon: "Target", access: "sales" },
+      { href: "/content", label: "Content", icon: "Clapperboard", access: "marketing" },
       { href: "/workload", label: "Workload", icon: "Gauge", access: "all" },
       { href: "/done", label: "Done", icon: "ClipboardCheck", access: "all" },
     ],

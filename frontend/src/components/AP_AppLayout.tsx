@@ -2,9 +2,10 @@ import { Link, Outlet, ScrollRestoration } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { GetUnreadCount } from "@/Shared/SharedService";
-import { NAV } from "@/Shared/Navigation";
+import { NAV, inFunction, type NavAccess } from "@/Shared/Navigation";
 import { zoneLabel } from "@/Shared/time";
 import { allowed, useMe } from "@/hooks/useAuth";
+import { useLookups } from "@/hooks/useLookups";
 import { AP_BackButton } from "./AP_BackButton";
 import { AP_Sidebar } from "./AP_Sidebar";
 import { AP_UserMenu } from "./AP_UserMenu";
@@ -19,10 +20,21 @@ export function AP_AppLayout() {
     enabled: !user.mustChangePassword, // the API refuses everything until the password is changed
   });
 
-  const sections = NAV.map((s) => ({
-    ...s,
-    items: s.items.filter((i) => i.access === "all" || allowed(user, i.access)),
-  })).filter((s) => s.items.length > 0);
+  // The department's name, resolved from the lookups the app already loads, so gating the
+  // function-specific boards needs nothing extra from the session.
+  const { departments } = useLookups();
+  const myDepartment = departments.find((d) => d.id === user.department)?.name ?? null;
+
+  const canSee = (access: NavAccess) => {
+    if (access === "all") return true;
+    // The admins are watching the whole company, so both boards stay visible to them.
+    if (access === "sales" || access === "marketing") return user.permissions.isAdmin || inFunction(myDepartment, access);
+    return allowed(user, access);
+  };
+
+  const sections = NAV.map((s) => ({ ...s, items: s.items.filter((i) => canSee(i.access)) })).filter(
+    (s) => s.items.length > 0,
+  );
 
   return (
     <div className="min-h-screen">
