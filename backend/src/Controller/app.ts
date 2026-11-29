@@ -14,6 +14,8 @@ import { tasksController } from "./TasksController";
 import { peopleController } from "./PeopleController";
 import { scheduleController } from "./ScheduleController";
 import { reportsController } from "./ReportsController";
+import { salesController } from "./SalesController";
+import { marketingController } from "./MarketingController";
 
 export function createApp() {
   const app = express();
@@ -43,7 +45,7 @@ export function createApp() {
   app.use("/api", loadUser, requireAppHeader);
   app.use("/api", authController); // /auth/* handles its own auth rules
   app.use("/api", requireAuth);
-  app.use("/api", coreController, tasksController, peopleController, scheduleController, reportsController);
+  app.use("/api", coreController, tasksController, peopleController, scheduleController, reportsController, salesController, marketingController);
   app.use("/api", apiNotFound);
 
   // Production: serve the built React app from the same origin.

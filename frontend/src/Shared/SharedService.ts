@@ -22,6 +22,8 @@ import type {
   DeptRef,
   DirectoryPerson,
   LoginCredentials,
+  ContentBoard,
+  LeadBoard,
   Lookups,
   MeetingFormOptions,
   MeetingResponse,
@@ -406,4 +408,31 @@ export const ScheduleCalendarUrl = () => apiUrl("/schedule/ics");
 // ───────────────────────────── Reports (admins) ─────────────────────────────
 
 /** Tasks completed between two calendar days (inclusive), in the viewer's time zone. */
+// ── Sales pipeline ──
+
+export const GetLeads = (params: { stage?: string; owner?: string; search?: string }) =>
+  get<LeadBoard>("/leads", { query: params });
+
+export const CreateLead = (lead: Body) => post<{ id: string }>("/leads", lead);
+
+export const UpdateLead = (id: string, lead: Body) => patch<Ok>(`/leads/${id}`, lead);
+
+/** The tick: move a prospect along the pipeline. */
+export const SetLeadStage = (id: string, stage: string) => post<Ok>(`/leads/${id}/stage`, { stage });
+
+export const DeleteLead = (id: string) => del<Ok>(`/leads/${id}`);
+
+// ── Marketing content ──
+
+export const GetContent = (params: { platform?: string; status?: string; owner?: string }) =>
+  get<ContentBoard>("/content", { query: params });
+
+export const CreateContent = (body: Body) => post<{ id: string }>("/content", body);
+
+export const UpdateContent = (id: string, body: Body) => patch<Ok>(`/content/${id}`, body);
+
+export const SetContentStatus = (id: string, status: string) => post<Ok>(`/content/${id}/status`, { status });
+
+export const DeleteContent = (id: string) => del<Ok>(`/content/${id}`);
+
 export const GetCompletedReport = (from: string, to: string) => get<CompletedReport>("/reports/completed", { query: { from, to } });

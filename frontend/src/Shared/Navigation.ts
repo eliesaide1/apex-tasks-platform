@@ -11,6 +11,8 @@ export const NAV: NavSection[] = [
       { href: "/", label: "Dashboard", icon: "LayoutDashboard", access: "all" },
       { href: "/my-week", label: "My week", icon: "CalendarCheck", access: "all" },
       { href: "/tasks", label: "Tasks", icon: "ListTree", access: "all" },
+      { href: "/leads", label: "Sales", icon: "Target", access: "all" },
+      { href: "/content", label: "Content", icon: "Clapperboard", access: "all" },
       { href: "/workload", label: "Workload", icon: "Gauge", access: "all" },
       { href: "/done", label: "Done", icon: "ClipboardCheck", access: "all" },
     ],

@@ -33,6 +33,11 @@ export const router = createBrowserRouter([
 
           // Tasks
           { path: "tasks", lazy: screen(() => import("@/screens/tasks-screen/tasks-screen")) },
+          // Sales pipeline. Open to everyone; the server shows admins the whole board and
+          // everyone else only the prospects in their own name.
+          { path: "leads", lazy: screen(() => import("@/screens/leads-screen/leads-screen")) },
+          // Marketing content calendar, one row per platform. Same visibility rule.
+          { path: "content", lazy: screen(() => import("@/screens/content-screen/content-screen")) },
           { path: "tasks/:number", lazy: screen(() => import("@/screens/request-screen/request-screen")) },
           { path: "my-week", lazy: screen(() => import("@/screens/my-week-screen/my-week-screen")) },
 

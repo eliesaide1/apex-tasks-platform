@@ -438,6 +438,66 @@ export type CompletedTask = {
   request: { number: number; title: string; project: { id: string; code: string; name: string; color: string } } | null;
 };
 
+// ── Sales pipeline ──
+
+export type LeadStage = "TO_CONTACT" | "CONTACTED" | "LEAD" | "WON" | "LOST";
+
+export type Lead = {
+  id: string;
+  company: string;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+  notes: string | null;
+  stage: LeadStage;
+  owner: { id: string; name: string; avatarUrl: string | null } | null;
+  lastContactedAt: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type LeadBoard = {
+  /** "all" for admins, "mine" for everyone else. */
+  scope: "all" | "mine";
+  canAssign: boolean;
+  byStage: Record<LeadStage, number>;
+  total: number;
+  open: number;
+  /** Share of decided prospects that were won, or null when none are decided yet. */
+  wonRate: number | null;
+  leads: Lead[];
+};
+
+// ── Marketing content ──
+
+export type PostPlatform = "INSTAGRAM" | "LINKEDIN" | "FACEBOOK" | "TIKTOK" | "YOUTUBE" | "X" | "OTHER";
+export type PostKind = "VIDEO" | "REEL" | "POST" | "STORY" | "ARTICLE" | "OTHER";
+export type PostStatus = "PLANNED" | "IN_PROGRESS" | "PUBLISHED";
+
+export type ContentPost = {
+  id: string;
+  title: string;
+  platform: PostPlatform;
+  kind: PostKind;
+  status: PostStatus;
+  url: string | null;
+  caption: string | null;
+  scheduledFor: string | null;
+  publishedAt: string | null;
+  owner: { id: string; name: string; avatarUrl: string | null } | null;
+  createdAt: string;
+};
+
+export type ContentBoard = {
+  scope: "all" | "mine";
+  canAssign: boolean;
+  byStatus: Record<PostStatus, number>;
+  byPlatform: Record<PostPlatform, number>;
+  total: number;
+  posts: ContentPost[];
+};
+
 export type CompletedReport = {
   from: string;
   to: string;

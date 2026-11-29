@@ -67,6 +67,52 @@ export const TASK_KINDS = [
   "Review",
 ] as const;
 
+// Sales pipeline. A prospect is worked down this list; WON and LOST close it.
+export const LEAD_STAGES = ["TO_CONTACT", "CONTACTED", "LEAD", "WON", "LOST"] as const;
+export type LeadStage = (typeof LEAD_STAGES)[number];
+export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
+  TO_CONTACT: "To contact",
+  CONTACTED: "Contacted",
+  LEAD: "Lead",
+  WON: "Won",
+  LOST: "Lost",
+};
+/** Stages that close a prospect out: they stop counting as open pipeline. */
+export const LEAD_CLOSED_STAGES: readonly LeadStage[] = ["WON", "LOST"];
+
+// Marketing content. One row per platform: the same video goes out on different days
+// with a different caption and its own link.
+export const POST_PLATFORMS = ["INSTAGRAM", "LINKEDIN", "FACEBOOK", "TIKTOK", "YOUTUBE", "X", "OTHER"] as const;
+export type PostPlatform = (typeof POST_PLATFORMS)[number];
+export const POST_PLATFORM_LABELS: Record<PostPlatform, string> = {
+  INSTAGRAM: "Instagram",
+  LINKEDIN: "LinkedIn",
+  FACEBOOK: "Facebook",
+  TIKTOK: "TikTok",
+  YOUTUBE: "YouTube",
+  X: "X",
+  OTHER: "Other",
+};
+
+export const POST_KINDS = ["VIDEO", "REEL", "POST", "STORY", "ARTICLE", "OTHER"] as const;
+export type PostKind = (typeof POST_KINDS)[number];
+export const POST_KIND_LABELS: Record<PostKind, string> = {
+  VIDEO: "Video",
+  REEL: "Reel",
+  POST: "Post",
+  STORY: "Story",
+  ARTICLE: "Article",
+  OTHER: "Other",
+};
+
+export const POST_STATUSES = ["PLANNED", "IN_PROGRESS", "PUBLISHED"] as const;
+export type PostStatus = (typeof POST_STATUSES)[number];
+export const POST_STATUS_LABELS: Record<PostStatus, string> = {
+  PLANNED: "Planned",
+  IN_PROGRESS: "In production",
+  PUBLISHED: "Published",
+};
+
 export const AVAILABILITY_KINDS = ["AVAILABLE", "WORK", "OFF", "UNSPECIFIED"] as const;
 export type AvailabilityKind = (typeof AVAILABILITY_KINDS)[number];
 

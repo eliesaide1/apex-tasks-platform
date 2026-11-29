@@ -117,6 +117,8 @@ strip.
 | Request phases | `/tasks` | Expanding a request shows its workflow: **Acceptance** → **Planning** → **Delivery**. Open to everyone who can see the request. See [Request workflow](#request-workflow) |
 | Attachments | `/tasks` | PDFs, Office documents, images, text and zips on any task. Uploaded straight from the browser to object storage |
 | Request detail | `/tasks/:number` | Status, priority, owner, tasks (assignee, estimate, due, planned week, blocker), comments, history. Approve or reject a pending request here too — it is where the approval email links |
+| Sales | `/leads` | The prospect list: companies to contact, ticked along **To contact → Contacted → Lead → Won / Lost**. Counts per stage and a won rate |
+| Content | `/content` | What marketing is putting out, **one row per platform** (Instagram, LinkedIn, …), ticked **Planned → In production → Published** |
 | Workload | `/workload` | Capacity − meetings − planned tasks per person per week |
 | Org chart | `/org-chart` | Interactive tree with search, depth, zoom/pan, team filter and print/export |
 | Directory / profiles | `/people` | Contact info, local time, manager and reports, responsibilities, availability |
@@ -136,6 +138,45 @@ growing forever. What was delivered lives in `/done`.
 week and the workload all narrow to the viewer; delivery history does not, because it is a
 shared record of what the company got done rather than somebody's private workload.
 Tasks still waiting on approval are left out of it — they are not work yet.
+
+## Sales and content
+
+Two boards that work the same way and follow the same visibility rule as the task tree:
+**the admins see everything, everyone else sees only what is in their own name.** Sales
+does not see marketing's content and marketing does not see sales' prospects.
+
+| | Sales (`/leads`) | Content (`/content`) |
+|---|---|---|
+| A row is | a company to contact | one piece of content on one platform |
+| Stages | To contact → Contacted → Lead → Won / Lost | Planned → In production → Published |
+| Recorded | contact name, phone, email, notes | platform, type, planned date, link, caption |
+| Stamped automatically | `lastContactedAt` on each move, `closedAt` on Won/Lost | `publishedAt` when it goes live |
+
+**One row per platform, not one row with platforms ticked.** The same video goes out on
+different days, with a different caption and its own link, and it can be live on Instagram
+while still being cut for LinkedIn — a shared row would have to carry one date and one
+status for all of them. Same reasoning as one task per department.
+
+**A prospect is not a task.** A task carries one status out of To do / In progress /
+Blocked / Done, which cannot express a pipeline — "contacted but not yet a lead" is
+neither in progress nor blocked — and the Done report counts tasks as delivered work,
+which a prospect that went nowhere is not.
+
+### "Real time"
+
+Both boards poll every 12 seconds and refetch whenever the tab regains focus, so a tick
+the salesperson makes appears on the CEO's and CTO's screens within a few seconds. That is
+deliberately polling and not a socket: there is no socket layer in this app, a pipeline
+changes a handful of times an hour rather than continuously, and one small request every
+twelve seconds is far less to go wrong than a connection that has to survive sleeping
+laptops and a proxy. Every move is also written to the activity log, so it reaches the
+dashboard without anyone being asked to report.
+
+A detail worth knowing if you extend these: the per-stage counts come from an
+**aggregation**, and `aggregate()` does not cast a string id to an ObjectId the way
+`find()` does. Built from `user.id` directly, a `$match` silently matches nothing and
+every count reads zero beside a full list. Both services cast explicitly — see
+`aggregateScope`.
 
 ## Approving new requests
 

@@ -7,6 +7,8 @@ export { Meeting } from "./Meeting";
 export { Project } from "./Project";
 export { Request } from "./Request";
 export { Task } from "./Task";
+export { Lead } from "./Lead";
+export { Post } from "./Post";
 export { Comment } from "./Comment";
 export { Counter, nextRequestNumber } from "./Counter";
 export { Activity } from "./Activity";

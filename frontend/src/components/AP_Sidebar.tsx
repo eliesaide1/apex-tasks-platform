@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CalendarClock,
   CircleHelp,
+  Clapperboard,
   ClipboardCheck,
   Contact,
   FileText,
@@ -23,6 +24,7 @@ import {
   Quote,
   Settings2,
   ShieldCheck,
+  Target,
   UsersRound,
   X,
   type LucideIcon,
@@ -36,6 +38,7 @@ const ICONS: Record<string, LucideIcon> = {
   CalendarCheck,
   CalendarClock,
   CircleHelp,
+  Clapperboard,
   ClipboardCheck,
   Contact,
   FileText,
@@ -53,6 +56,7 @@ const ICONS: Record<string, LucideIcon> = {
   Quote,
   Settings2,
   ShieldCheck,
+  Target,
   UsersRound,
 };
 
