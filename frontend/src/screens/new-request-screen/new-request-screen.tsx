@@ -26,11 +26,13 @@ export default function NewRequestScreen() {
   const user = useMe();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { projects, isLoading } = useLookups();
+  const { projects, users, isLoading } = useLookups();
   const [projectId, setProjectId] = useState(params.get("project") ?? "");
-  // The project's department manager owns the request; tasks can only go to their team.
+  // The project's department manager owns the request and is the default assignee, but
+  // a task may go to anyone: raising work for another department is the normal case, and
+  // the server accepts any active person here exactly as it does when a task is added to
+  // an existing request.
   const team = useProjectTeam(projectId);
-  const members = team.data?.members ?? [];
   const lead = team.data?.lead ?? null;
   const [rows, setRows] = useState<number[]>([0]);
   const [nextKey, setNextKey] = useState(1);
@@ -182,17 +184,17 @@ export default function NewRequestScreen() {
                     <AP_Field
                       label="Assignee"
                       className="sm:col-span-2"
-                      hint={team.data?.department ? `${team.data.department.name} team only` : undefined}
+                      hint={lead ? `Defaults to ${lead.name}` : undefined}
                     >
                       <AP_Select
-                        key={`${projectId}-${lead?.id ?? "none"}-${members.length}`}
+                        key={`${projectId}-${lead?.id ?? "none"}`}
                         name={`t${key}_assignee`}
                         defaultValue={lead?.id ?? ""}
                         disabled={!projectId || team.isLoading}
                       >
                         {!projectId && <option value="">Choose a project first</option>}
-                        {projectId && !lead && <option value="">Unassigned</option>}
-                        {members.map((p) => (
+                        <option value="">Unassigned</option>
+                        {users.map((p) => (
                           <option key={p.id} value={p.id}>
                             {personWithTitle(p)}
                           </option>

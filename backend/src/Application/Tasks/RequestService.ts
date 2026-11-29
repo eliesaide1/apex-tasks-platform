@@ -25,7 +25,7 @@ import {
   userLite,
   type Lean,
 } from "./TaskMappers";
-import { assertInTeam, getProjectTeam } from "./ProjectTeam";
+import { getProjectTeam } from "./ProjectTeam";
 
 /**
  * Who may open a request: admins, its owner and creator see everything; people with a
@@ -165,9 +165,15 @@ const createInput = requestInput.extend({
 export async function createRequest(user: UserDoc, input: unknown) {
   const body = parse(createInput, input);
   await assertRefs({ project: body.project, assignees: body.tasks.map((t) => t.assignee) });
-  // The project's department manager owns the request; tasks stay within their team.
+  // The project's department manager owns the request, and is who an unassigned task
+  // falls to. Who may *hold* a task is not a function of the project, though: raising a
+  // request for another department is the normal case — sales asking for platform work —
+  // and the person who ends up doing it is frequently not in the project's team.
+  //
+  // addTask and updateTask dropped this restriction already; keeping it here meant the
+  // New request form refused an assignee that adding the identical task a minute later
+  // accepted, which is the kind of inconsistency nobody can reason about from the UI.
   const team = await getProjectTeam(body.project);
-  for (const t of body.tasks) assertInTeam(team, t.assignee);
   const owner = team.lead?.id ?? user.id;
 
   const { tasks, bypassApproval, ...data } = body;
