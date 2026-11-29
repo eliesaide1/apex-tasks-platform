@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/*
+ * Apex brand: teal on ink, taken from apexlb.tech's own design tokens.
+ *
+ * The ramp is anchored on the real values rather than a generated tint scale:
+ * 500 is --primary (#00B3A4), the signature teal the mark's swoosh is drawn in; 600-900
+ * walk down through --ap-primary-dark, --teal-dark, --ap-ref-cyan-dark and --teal-deep.
+ *
+ * Why the bright teal sits at 500 and not at 700: brand-700 is the workhorse here — it
+ * paints body-level brand text in 68 places — and #00B3A4 on white is about 2.4:1, which
+ * is unreadable. #087C73 clears AA for normal text, so the legible teal takes the slot
+ * that carries text and the bright one is kept for fills, rings and active markers where
+ * contrast is not being asked of it.
+ *
+ * `ink` is the dark chrome (sidebar, the sign-in panel) from --ap-sidebar/--ap-sidebar-2.
+ * Apex presents itself as ink furniture with teal brand marks, not as a wall of teal.
+ *
+ * `accent` is deliberately NOT Apex's coral --tertiary (#FF6B6B). Every accent-* usage in
+ * this app is a "today / pinned / temporary password" highlight, and several pair it with
+ * hardcoded text-amber-900 and ring-amber-200. Coral there would read as an error state
+ * and clash with those ambers. Amber stays as the state colour; teal carries the brand.
+ */
+@theme {
+  --color-brand-50: #e8f8f6;
+  --color-brand-100: #ccefe9;
+  --color-brand-200: #9fd8cf;
+  --color-brand-500: #00b3a4;
+  --color-brand-600: #078b81;
+  --color-brand-700: #087c73;
+  --color-brand-800: #00695f;
+  --color-brand-900: #064e49;
+  --color-ink-700: #1e2328;
+  --color-ink-800: #102838;
+  --color-ink-900: #0b1e2c;
+  --color-accent-100: #fff4cc;
+  --color-accent-400: #ffd23f;
+  --color-accent-500: #f5bd1f;
+  --color-accent-600: #d9a000;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  /* --ap-bg and --navy from apexlb.tech. */
+  background: #f4f8f8;
+  color: #0c202b;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Shared form control look, used by components/ui. */
+@layer components {
+  .field {
+    @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs
+      placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none
+      disabled:bg-slate-50 disabled:text-slate-500;
+  }
+  .label {
+    @apply mb-1 block text-xs font-semibold tracking-wide text-slate-600 uppercase;
+  }
+}
+
+/*
+ * Browsers put their own controls inside a password box, in the same corner as the
+ * show/hide button in AP_PasswordInput — Safari a password-manager key, Edge a second
+ * eye. Left alone they sit on top of ours, so the button looks missing.
+ *
+ * Safari's is moved aside rather than hidden, because it is how people fill a saved
+ * password. Edge's is removed: it does exactly what our button already does, and two eyes
+ * side by side is worse than one.
+ */
+input[type="password"]::-webkit-credentials-auto-fill-button,
+input[type="password"]::-webkit-strong-password-auto-fill-button {
+  margin-right: 1.75rem;
+}
+
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-full {
+    padding: 0 !important;
+  }
+}

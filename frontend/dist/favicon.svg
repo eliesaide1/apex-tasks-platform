@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2.5 -10.5 112 112" fill="none">
+  <style>
+    /* The ink peak would disappear against a dark tab strip; the teal swoosh carries on both. */
+    .peak { stroke: #1e2328 }
+    @media (prefers-color-scheme: dark) { .peak { stroke: #ffffff } }
+  </style>
+  <path class="peak" d="M17 56L53 13L80 49" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14 67C34 68 47 57 61 48C76 39 93 39 101 50C107 59 103 73 91 76C82 78 76 75 72 70" stroke="#00B3A4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
