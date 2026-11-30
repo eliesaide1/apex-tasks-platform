@@ -1,0 +1,1 @@
+import{am as o}from"./index-aVNQ5oyv.js";function m(r){const{pathname:a,search:e}=o();return{from:a+e,fromLabel:r}}function f(){var a;const r=o().state;return(a=r==null?void 0:r.from)!=null&&a.startsWith("/")&&r.fromLabel?{from:r.from,fromLabel:r.fromLabel}:null}export{f as a,m as u};

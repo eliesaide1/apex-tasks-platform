@@ -352,10 +352,10 @@ export function AP_OrgChart({ people, departments = [], compact = false, initial
             ) : isPartnership ? (
               <ul className={cn(styles.tree, styles.root)}>
                 <li>
-                  <div className={styles.partners}>
+                  <div className={cn(styles.partners, partnerOpen && partnerKids.length > 0 && styles.linked)}>
                     {partners.map((p) => (
+                      <div key={p.id} className={styles.partner}>
                       <AP_OrgChartCard
-                        key={p.id}
                         person={p}
                         // The pair share their reports, so each card states the same count
                         // rather than one claiming all of them and the other none.
@@ -367,10 +367,13 @@ export function AP_OrgChart({ people, departments = [], compact = false, initial
                           if (!suppressClick.current) navigate(`/people/${p.id}`);
                         }}
                       />
+                      </div>
                     ))}
                   </div>
                   {partnerOpen && partnerKids.length > 0 && (
-                    <ul>{partnerKids.map((k) => renderNode(k, new Set(partners.map((p) => p.id))))}</ul>
+                    <ul className={styles.partnerKids}>
+                      {partnerKids.map((k) => renderNode(k, new Set(partners.map((p) => p.id))))}
+                    </ul>
                   )}
                 </li>
               </ul>

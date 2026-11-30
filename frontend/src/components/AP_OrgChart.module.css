@@ -100,12 +100,48 @@
   position: relative;
 }
 
-/* The bar tying the two cards together, so they read as one unit. */
-.partners::before {
+/*
+ * No bar above the pair. The stubs merging below already say the two are one unit, and a
+ * second bar up there has nothing to attach to — it reads as a line left over from a
+ * parent that does not exist.
+ */
+
+/*
+ * A line out of every partner, not just out of the middle of the pair.
+ *
+ * Each card drops a short stub; a bar joins the stubs; one line continues from the centre
+ * of that bar down to the people below. So the connector genuinely leaves both cards and
+ * merges, which is as close to "two lines converging" as a single-parent tree allows.
+ *
+ * Anchored in rem rather than percentages because a card is a fixed w-40 (10rem): half a
+ * card in from each end lands exactly on the outer cards' centres, for two partners or
+ * five, however wide the row becomes.
+ */
+.partner {
+  position: relative;
+  display: flex;
+}
+
+.partners.linked > .partner::after {
   content: "";
   position: absolute;
-  top: -11px;
-  left: 25%;
-  right: 25%;
+  top: 100%;
+  left: 50%;
+  height: 13px;
+  border-left: 2px solid var(--line);
+}
+
+.partners.linked::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 13px);
+  left: 5rem;
+  right: 5rem;
   border-top: 2px solid var(--line);
+}
+
+/* The drop to the children starts at that bar instead of at the cards. */
+.partnerKids::before {
+  top: 13px;
+  height: 9px;
 }
