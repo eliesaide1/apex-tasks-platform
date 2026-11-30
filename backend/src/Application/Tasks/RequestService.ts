@@ -1,6 +1,6 @@
 // Requests (tickets) and their comments. Requests are addressed by `number` (#id).
 import { z } from "zod";
-import { Activity, Comment, Project, Request, Task, User, nextRequestNumber, type UserDoc } from "../../Model";
+import { Activity, Comment, Notification, Project, Request, Task, User, nextRequestNumber, type UserDoc } from "../../Model";
 import { badRequest, forbidden, notFound } from "../Common/errors";
 import { parse, zId } from "../Common/validation";
 import { canEditRequest, canManageTasks, canSeeAllTasks, sameId } from "../Common/permissions";
@@ -308,10 +308,19 @@ export async function deleteRequest(user: UserDoc, numberParam: string) {
   if (!canEditRequest(user, r)) throw forbidden("You cannot delete this request.");
   const tasks = await Task.find({ request: r._id }).select("_id attachments").lean();
   const taskIds = tasks.map((t) => t._id);
+  const link = `/tasks/${r.number}`;
   await dropAttachments(tasks.flatMap((t) => t.attachments ?? []));
   await Promise.all([
     Comment.deleteMany({ $or: [{ request: r._id }, { task: { $in: taskIds } }] }),
     Task.deleteMany({ request: r._id }),
+    // A notification is a pointer, not a record. Left behind, it sends whoever clicks it
+    // to a request that no longer exists — which is exactly what people saw: a bell full
+    // of items that answer "Request not found".
+    Notification.deleteMany({ link }),
+    // The activity log is the opposite: it is the audit trail, so the entries stay and
+    // only lose their link. What happened is still readable; there is just nowhere left
+    // to click through to.
+    Activity.updateMany({ link }, { $unset: { link: "" } }),
   ]);
   await r.deleteOne();
   await logActivity({ actor: user.id, entity: "Request", entityId: r.number, action: "deleted", summary: `deleted request #${r.number} "${r.title}"` });
