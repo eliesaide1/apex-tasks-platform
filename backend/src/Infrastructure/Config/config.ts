@@ -45,6 +45,14 @@ function spacesConfig() {
   };
 }
 
+// Attachments on a disk attached to this server, instead of object storage. Set
+// STORAGE_DIR to the disk's mount path. Object storage wins when both are set: it is the
+// better arrangement, so a stray STORAGE_DIR should never quietly take over from it.
+function diskConfig() {
+  const dir = process.env.STORAGE_DIR;
+  return dir ? { dir } : null;
+}
+
 // Outgoing email (Titan business email). Optional in the same way as storage: with these
 // unset nothing is emailed and the portal is otherwise unaffected.
 function smtpConfig() {
@@ -74,6 +82,7 @@ export const config = {
   serverRoot,
   clientDist: path.resolve(serverRoot, "..", "frontend", "dist"),
   spaces: spacesConfig(),
+  storageDisk: diskConfig(),
   smtp: smtpConfig(),
   /** Where the portal is reachable, used to build links inside emails. */
   appUrl: (process.env.APP_URL ?? "http://localhost:5173").replace(/\/$/, ""),

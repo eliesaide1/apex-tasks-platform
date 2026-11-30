@@ -9,13 +9,22 @@
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { config } from "../Config/config";
+import * as disk from "./disk";
 
 const UPLOAD_URL_TTL = 300; // 5 minutes to start the upload
 const DOWNLOAD_URL_TTL = 300; // 5 minutes to follow a download redirect
 
 let client: S3Client | null = null;
 
-export const isStorageConfigured = () => Boolean(config.spaces);
+/**
+ * Either backend will do. Object storage is preferred — the bytes go straight from the
+ * browser to the bucket and never touch this process — but a disk attached to the server
+ * is a valid answer when there is no bucket to point at.
+ */
+export const isStorageConfigured = () => Boolean(config.spaces || config.storageDisk);
+
+/** True when attachments are being kept on a disk rather than in a bucket. */
+const onDisk = () => !config.spaces && Boolean(config.storageDisk);
 
 function s3() {
   const s = config.spaces;
@@ -34,6 +43,7 @@ const bucket = () => config.spaces!.bucket;
 
 /** Presigned PUT the browser uploads to. The key is chosen by the server, never the client. */
 export async function presignUpload(key: string, contentType: string) {
+  if (onDisk()) return disk.presignUpload(key, contentType);
   const url = await getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType }), {
     expiresIn: UPLOAD_URL_TTL,
   });
@@ -45,6 +55,7 @@ export async function presignUpload(key: string, contentType: string) {
  * original name rather than the storage key.
  */
 export function presignDownload(key: string, filename: string, inline = false) {
+  if (onDisk()) return disk.presignDownload(key, filename, inline);
   const disposition = `${inline ? "inline" : "attachment"}; filename="${filename.replace(/["\\]/g, "")}"`;
   return getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentDisposition: disposition }), {
     expiresIn: DOWNLOAD_URL_TTL,
@@ -53,6 +64,7 @@ export function presignDownload(key: string, filename: string, inline = false) {
 
 /** Confirms the browser's upload actually landed, and reports its true size. */
 export async function headObject(key: string) {
+  if (onDisk()) return disk.headObject(key);
   try {
     const out = await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
     return { size: out.ContentLength ?? 0, contentType: out.ContentType ?? "application/octet-stream" };
@@ -62,6 +74,7 @@ export async function headObject(key: string) {
 }
 
 export async function deleteObject(key: string) {
+  if (onDisk()) return disk.deleteObject(key);
   try {
     await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
   } catch {

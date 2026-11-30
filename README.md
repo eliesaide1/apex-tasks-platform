@@ -450,8 +450,13 @@ uploads **straight to object storage**, then confirms; only the metadata reaches
 That matters on a 512 MB instance — a 25 MB PDF would otherwise be buffered in the same
 process that serves every request — and it keeps binaries out of a free-tier Atlas cluster.
 
-Storage is optional: with no `SPACES_*` variables set, the attachment endpoints answer
-`503` and the rest of the portal is unaffected.
+Storage is optional: with neither a bucket nor a disk configured, the attachment
+endpoints answer `503` and the rest of the portal is unaffected.
+
+There are two ways to provide it. **Object storage** is the better one and is what the
+three-step flow above describes. **A disk attached to the server** is the alternative,
+chosen by setting `STORAGE_DIR` to its mount path — see [Attachments on a disk](#attachments-on-a-disk).
+A bucket wins when both are set, so a stray `STORAGE_DIR` can never quietly take over.
 
 **Who can attach and open files:** the admins, the person the task is assigned to, and
 **whoever raised it**. The author is on that list because the files usually *are* the
@@ -462,6 +467,37 @@ over the material, while moving the work forward stays with the person holding i
 
 Removal is limited to admins and whoever uploaded the file. Deleting a task or request also
 deletes its objects.
+
+### Attachments on a disk
+
+Set `STORAGE_DIR` to a mount path and attachments are kept on the server's own disk
+instead of in a bucket. On Render that means attaching a **persistent disk** — the
+ordinary filesystem is wiped on every deploy, so without one the files would not survive
+the next release.
+
+The same three steps still happen, because the rest of the app talks to storage through
+one shape. What changes is only the destination: `presign` hands back a **signed,
+five-minute token for this server's own `/api/uploads/:token`** instead of a bucket URL,
+the browser PUTs there, and `confirm` reads the file's true size off the disk.
+
+Those two routes are mounted **ahead of the session and CSRF middleware**, deliberately.
+The upload is a raw `PUT` from `XMLHttpRequest` carrying the file as its body — no JSON,
+and no `X-Requested-With` header — so the CSRF guard would refuse it. The token is what
+authorises it: it names one storage key, expires in five minutes, and is only ever issued
+by `presign`, which has already checked that this person may attach to that task.
+
+The write is **streamed and capped**, not buffered. A client that under-declares its size
+is cut off mid-stream and the partial file is removed, so neither the memory of a small
+instance nor the disk can be filled by a single request. The content type travels in a
+`.meta.json` sidecar, because a disk has nowhere else to keep it.
+
+What it costs, kept visible: the bytes now pass through this process on their way to the
+disk, where object storage took them straight from the browser. Render also **disables
+zero-downtime deploys** for a service with a disk and pins it to a single instance.
+
+| Variable | Example |
+|---|---|
+| `STORAGE_DIR` | `/var/data/attachments` — must sit inside the disk's mount path |
 
 ### Setting up storage (DigitalOcean Spaces)
 
@@ -510,6 +546,7 @@ Two deployment options:
 | `SPACES_KEY` / `SPACES_SECRET` / `SPACES_BUCKET` | — | Attachments. All three or none |
 | `SPACES_REGION` | — | Defaults to `fra1` |
 | `SPACES_ENDPOINT` | — | Derived from the region when unset |
+| `STORAGE_DIR` | — | Attachments on a disk instead of a bucket. A bucket wins if both are set |
 | `MAX_ATTACHMENT_MB` | — | Defaults to 25 |
 
 ### Deploying (what production runs)

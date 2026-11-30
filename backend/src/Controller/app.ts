@@ -16,6 +16,7 @@ import { scheduleController } from "./ScheduleController";
 import { reportsController } from "./ReportsController";
 import { salesController } from "./SalesController";
 import { marketingController } from "./MarketingController";
+import { uploadController } from "./UploadController";
 
 export function createApp() {
   const app = express();
@@ -24,6 +25,8 @@ export function createApp() {
   // The browser uploads attachments straight to object storage, so that bucket's origin
   // has to be allowed through the Content Security Policy — helmet's default connect-src
   // is 'self' only, which silently blocks the upload.
+  // Only object storage needs an extra origin allowed: a disk-backed upload is
+  // same-origin, which 'self' already covers.
   const storageOrigin = config.spaces ? `https://${config.spaces.bucket}.${new URL(config.spaces.endpoint).host}` : null;
   const csp = {
     directives: {
@@ -39,6 +42,12 @@ export function createApp() {
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
+
+  // Disk-backed attachments. Mounted ahead of the session and CSRF middleware because the
+  // browser PUTs the raw file here with no JSON body and no X-Requested-With header; the
+  // signed, five-minute token in the path is what authorises it. Harmless when attachments
+  // live in a bucket instead — nothing ever issues a token for these routes.
+  app.use("/api", uploadController);
 
   // Everything under /api needs the session. CORS only for the configured frontend origins.
   app.use("/api", cors({ origin: config.appOrigins, credentials: true }));
