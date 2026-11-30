@@ -86,3 +86,26 @@
 .root {
   --line: #078b81;
 }
+
+/*
+ * Two partners drawn as one node, so the line to the people below leaves the pair rather
+ * than one of them. A nested list gives every card exactly one position in the DOM, which
+ * is why a second connector to a distant parent cannot be drawn — moving the join up to
+ * the pair puts it somewhere a border can actually reach.
+ */
+.partners {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  position: relative;
+}
+
+/* The bar tying the two cards together, so they read as one unit. */
+.partners::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: 25%;
+  right: 25%;
+  border-top: 2px solid var(--line);
+}

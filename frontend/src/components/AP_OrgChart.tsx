@@ -74,6 +74,31 @@ export function AP_OrgChart({ people, departments = [], compact = false, initial
     return { roots, children, parent, depthOf };
   }, [visible]);
 
+  /**
+   * Partners: people genuinely at the top, answering to nobody.
+   *
+   * Drawn as one node rather than as separate trees, so a single line drops from the pair
+   * to everyone below them — which is what joint ownership of a company looks like, and
+   * the closest a single-parent tree can get to two lines converging on one person. A
+   * nested list puts each card in exactly one place in the DOM, so a second connector to
+   * a distant parent cannot be drawn at all; grouping the parents instead moves the join
+   * to where it can be.
+   *
+   * Only when every root is a real top-level person. Filtering by team also produces
+   * roots — people whose manager was filtered out — and those are not partners.
+   */
+  const partners = useMemo(() => roots.filter((r) => !r.managerId), [roots]);
+  const isPartnership = partners.length > 1 && partners.length === roots.length;
+  const partnerKids = useMemo(
+    () =>
+      isPartnership
+        ? [...new Map(partners.flatMap((p) => children.get(p.id) ?? []).map((c) => [c.id, c])).values()].sort((a, b) =>
+            a.name.localeCompare(b.name),
+          )
+        : [],
+    [isPartnership, partners, children],
+  );
+
   const expandedForDepth = useMemo(() => {
     const limit = depth === "all" ? Infinity : Number(depth);
     const set = new Set<string>();
@@ -167,6 +192,10 @@ export function AP_OrgChart({ people, departments = [], compact = false, initial
   }, [focusId]);
 
   const zoom = ZOOM_STEPS[zoomIdx]!;
+
+  // The pair open and close together: one key, so clicking either card moves both.
+  const partnerKey = partners[0]?.id ?? "";
+  const partnerOpen = isPartnership ? partners.some((p) => expanded.has(p.id)) : false;
 
   const renderNode = (p: OrgPerson, seen: Set<string>) => {
     if (seen.has(p.id)) return null;
@@ -320,6 +349,31 @@ export function AP_OrgChart({ people, departments = [], compact = false, initial
           <div style={{ zoom }} className="flex w-max min-w-full justify-center gap-10 px-10 py-10">
             {roots.length === 0 ? (
               <p className="self-center text-sm text-slate-500">No people to show.</p>
+            ) : isPartnership ? (
+              <ul className={cn(styles.tree, styles.root)}>
+                <li>
+                  <div className={styles.partners}>
+                    {partners.map((p) => (
+                      <AP_OrgChartCard
+                        key={p.id}
+                        person={p}
+                        // The pair share their reports, so each card states the same count
+                        // rather than one claiming all of them and the other none.
+                        reportCount={partnerKids.length}
+                        open={partnerOpen}
+                        highlighted={focusId === p.id}
+                        onToggle={() => toggle(partnerKey)}
+                        onOpen={() => {
+                          if (!suppressClick.current) navigate(`/people/${p.id}`);
+                        }}
+                      />
+                    ))}
+                  </div>
+                  {partnerOpen && partnerKids.length > 0 && (
+                    <ul>{partnerKids.map((k) => renderNode(k, new Set(partners.map((p) => p.id))))}</ul>
+                  )}
+                </li>
+              </ul>
             ) : (
               roots.map((r) => (
                 <ul key={r.id} className={cn(styles.tree, styles.root)}>
