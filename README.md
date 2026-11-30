@@ -407,10 +407,10 @@ workflow fits every department:
 
 | Department | Preparation | Execution | Review |
 |---|---|---|---|
-| Development & Platform | analysis | building | QA |
-| Marketing & Social Media | research, concept | producing the content | approval before publishing |
-| Tutors & Clients | assessing the case | resolving it | follow-up confirmation |
-| Sales / PMO | qualifying, preparing | pitching, negotiating | client sign-off |
+| Tech | analysis | building | QA |
+| Marketing | research, concept | producing the content | approval before publishing |
+| Sales | qualifying, preparing | pitching, negotiating | client sign-off |
+| Executive Office | framing the decision | agreeing it | confirming it landed |
 
 One shared vocabulary also means "what is sitting in Planning?" is answerable across the
 whole company, which per-department phase names would make impossible.

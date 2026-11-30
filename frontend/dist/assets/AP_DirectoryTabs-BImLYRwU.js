@@ -1,1 +1,0 @@
-import{j as t}from"./index-cfmuct1G.js";import{A as o}from"./AP_Tabs-CKyU0_oa.js";const e=[{key:"directory",label:"Directory",to:"/people"},{key:"chart",label:"Org Chart",to:"/org-chart"}];function i({active:r}){return t.jsx(o,{active:r,items:e})}export{i as A};

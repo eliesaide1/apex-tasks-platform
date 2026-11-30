@@ -7,7 +7,7 @@ import { AP_TypeIcon } from "./AP_TypeIcon";
 const TYPE_HINTS: Record<string, string> = {
   CONTENT: "posts, reports, text",
   TASK: "general work",
-  SUPPORT: "tutor / client help",
+  SUPPORT: "client help",
   FEATURE: "something new to build",
   BUG: "something to fix",
 };
