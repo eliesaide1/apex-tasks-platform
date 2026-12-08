@@ -38,7 +38,10 @@ The sample work is seeded **approved**, because it represents work already under
 | Theresa Ghanem | t.ghanem@apexlb.tech | Marketing Manager | Marketing & Content | Member |
 | Robert | robert@apexlb.tech | Sales Associate | Sales | Member |
 
-Each person leads their own team, and everyone reports to Gabriel.
+Everyone reports to Gabriel. Teams are led by **Elie** (Technology) and **Gabriel**
+(Executive Office, Marketing & Content, Sales) — a team's lead owns every request raised
+for it and is who its tasks fall to when nobody is named, so Theresa and Robert run the
+work inside Marketing and Sales without owning those queues.
 
 The address is both the sign-in name and where [approval emails](#emails) land, so there
 is only one per person and **it has to be a real mailbox** — create all four on

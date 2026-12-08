@@ -101,11 +101,20 @@ export async function seedPeople() {
     urgentContact: "Phone or WhatsApp during working hours.",
   });
 
+  // Who each team is under. The lead owns every request raised for their team and is who
+  // its tasks fall to when nobody is named, so this is the commercial line as much as the
+  // org chart: Technology is Elie's, and Gabriel keeps Marketing and Sales alongside the
+  // executive office. Theresa and Robert run the work inside those two teams without
+  // owning the queue — their titles say manager and associate, their `lead` does not.
+  //
+  // Gabriel leading three teams is deliberate and is set here rather than in Admin → Teams,
+  // because saving a team there also moves its lead into that team (TeamService) — which
+  // would pull him out of the executive office and into whichever was saved last.
   await Promise.all([
     Department.updateOne({ _id: depts.executive._id }, { lead: gabriel._id }),
     Department.updateOne({ _id: depts.technology._id }, { lead: elie._id }),
-    Department.updateOne({ _id: depts.marketing._id }, { lead: theresa._id }),
-    Department.updateOne({ _id: depts.sales._id }, { lead: robert._id }),
+    Department.updateOne({ _id: depts.marketing._id }, { lead: gabriel._id }),
+    Department.updateOne({ _id: depts.sales._id }, { lead: gabriel._id }),
   ]);
 
   return { gabriel, elie, theresa, robert, depts };
