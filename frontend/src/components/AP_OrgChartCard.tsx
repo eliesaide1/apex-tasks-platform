@@ -3,9 +3,8 @@ import { ChevronDown, ChevronUp, UserRound } from "lucide-react";
 import { cn } from "@/Shared/format";
 import type { OrgPerson } from "@/Shared/Types";
 import { AP_Avatar } from "./AP_Avatar";
-import { AP_DeptCode } from "./AP_DeptCode";
 
-/** One person on the org chart: photo, name, title, team colour and a toggle for direct reports. */
+/** One person on the org chart: photo, name, title, team and a toggle for direct reports. */
 export function AP_OrgChartCard({
   person,
   reportCount,
@@ -56,7 +55,19 @@ export function AP_OrgChartCard({
         </span>
         <span className="block truncate text-xs font-semibold text-brand-700">{person.name}</span>
         <span className="block truncate text-[11px] text-slate-500">{person.title}</span>
-        <AP_DeptCode departmentId={person.departmentId} className="mt-1 justify-center" />
+        {/*
+          The team's own name, not the code of the project it happens to own. A badge
+          sitting directly under somebody's job title is read as a fact about that person,
+          so a project coded CTO put "CTO" under four interns — true of the project, wrong
+          about them. The name cannot say anything the team is not.
+        */}
+        {person.departmentName && (
+          <span className="mt-1 flex justify-center">
+            <span className="max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 text-[10px] leading-none font-bold tracking-wide text-slate-600 uppercase ring-1 ring-slate-200 ring-inset">
+              {person.departmentName}
+            </span>
+          </span>
+        )}
       </Link>
       {reportCount > 0 ? (
         <button
