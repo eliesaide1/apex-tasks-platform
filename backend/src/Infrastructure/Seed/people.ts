@@ -20,11 +20,11 @@ export async function seedPeople() {
   const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
   const [executive, technology, marketing, sales] = await Department.insertMany([
-    // Ink for the executive office and the signature teal for Technology, both from the
+    // Ink for the executive office and the signature teal for Tech, both from the
     // Apex palette; Marketing and Sales take distinct hues so the four stay apart at a
     // glance in the task tree and the org chart, where the colour is the only label.
     { name: "Executive Office", description: "Company direction, decisions and client relationships.", color: "#0b1e2c", order: 0 },
-    { name: "Technology", description: "Software, AI, data and workflow systems: architecture, delivery, infrastructure and security.", color: "#00b3a4", order: 1 },
+    { name: "Tech", description: "Software, AI, data and workflow systems: architecture, delivery, infrastructure and security.", color: "#00b3a4", order: 1 },
     { name: "Marketing & Content", description: "Positioning, campaigns, content and reporting.", color: "#7c3aed", order: 2 },
     { name: "Sales", description: "Pipeline, proposals, partnerships and client onboarding.", color: "#f5bd1f", order: 3 },
   ]);
@@ -103,7 +103,7 @@ export async function seedPeople() {
 
   // Who each team is under. The lead owns every request raised for their team and is who
   // its tasks fall to when nobody is named, so this is the commercial line as much as the
-  // org chart: Technology is Elie's, and Gabriel keeps Marketing and Sales alongside the
+  // org chart: Tech is Elie's, and Gabriel keeps Marketing and Sales alongside the
   // executive office. Theresa and Robert run the work inside those two teams without
   // owning the queue — their titles say manager and associate, their `lead` does not.
   //

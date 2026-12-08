@@ -1,6 +1,6 @@
 // Who owns a project's work and who may be given its tasks.
 //
-// A project belongs to a department (DEV → Technology, MKT → Marketing & Content …). The
+// A project belongs to a department (DEV → Tech, MKT → Marketing & Content …). The
 // department's manager (its lead) owns every request in the project, and its tasks can
 // only go to that department's people (the manager and the department's members).
 // Except for the admins, people only see the projects of their own department.

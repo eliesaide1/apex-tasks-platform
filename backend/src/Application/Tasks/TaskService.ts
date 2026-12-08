@@ -22,7 +22,7 @@ import { dropAttachments } from "./AttachmentCleanup";
  * counts towards nobody's week, and it stays out of the reports until approved.
  *
  * Naming departments raises **one task per department** rather than one task several
- * departments share. Each carries its own status, assignee and due date, so Technology
+ * departments share. Each carries its own status, assignee and due date, so Tech
  * finishing leaves Marketing's untouched — which is the whole point, and which a single
  * task cannot express while it has one status. It also means every screen downstream
  * keeps working: each is an ordinary task.

@@ -29,16 +29,16 @@ npm run dev                     # http://localhost:5173  (proxies /api to :4000)
 
 Every seeded account uses the temporary password `ApexTasks!2026`.
 
-The sample work is seeded **approved**, because it represents work already underway — a request left waiting for approval is deliberately not work, so it would drop out of the workload and out of everyone's tree but its author's. One request (#8, raised by Theresa for the Technology team) is left **pending** on purpose, so a fresh database still shows the approval gate: it sits in Gabriel's queue and counts towards nobody's week until he accepts it. You must change it at first sign-in. To wipe and re-seed this app's database only: `npm run seed -- --reset`.
+The sample work is seeded **approved**, because it represents work already underway — a request left waiting for approval is deliberately not work, so it would drop out of the workload and out of everyone's tree but its author's. One request (#8, raised by Theresa for the Tech team) is left **pending** on purpose, so a fresh database still shows the approval gate: it sits in Gabriel's queue and counts towards nobody's week until he accepts it. You must change it at first sign-in. To wipe and re-seed this app's database only: `npm run seed -- --reset`.
 
 | Person | Email | Title | Team | Access |
 |---|---|---|---|---|
 | Gabriel Sabbagh | g.sabbagh@apexlb.tech | CEO | Executive Office | Admin |
-| Elie Saide | e.saide@apexlb.tech | CTO | Technology | Admin |
+| Elie Saide | e.saide@apexlb.tech | CTO | Tech | Admin |
 | Theresa Ghanem | t.ghanem@apexlb.tech | Marketing Manager | Marketing & Content | Member |
 | Robert | robert@apexlb.tech | Sales Associate | Sales | Member |
 
-Everyone reports to Gabriel. Teams are led by **Elie** (Technology) and **Gabriel**
+Everyone reports to Gabriel. Teams are led by **Elie** (Tech) and **Gabriel**
 (Executive Office, Marketing & Content, Sales) — a team's lead owns every request raised
 for it and is who its tasks fall to when nobody is named, so Theresa and Robert run the
 work inside Marketing and Sales without owning those queues.
@@ -198,7 +198,7 @@ Anyone may *raise* a request — the **New request** button is on the dashboard,
 tree and My week for everybody, not only the admins. Editing and deleting stay admin-only.
 
 Raising one **for another department** is the normal case: Robert asking for platform
-work files it against a Technology project, where it lands with that department's lead
+work files it against a Tech project, where it lands with that department's lead
 once approved. So a request belongs to whoever is connected to it — its owner, whoever
 raised it, anyone holding a task in it — and *not* to a department. Checking the
 department as well meant a request you raised yourself for another team answered `404` the
@@ -254,9 +254,9 @@ task across departments commits other people's teams at once. Anyone may still r
 single task for anyone. Naming more than one raises **one task per department** — same title, each tagged with its department, each going to that
 department's lead, each with its own status, due date and assignee.
 
-One task they all share cannot express this, because a task has one status: Technology
+One task they all share cannot express this, because a task has one status: Tech
 finishing would have to mean the whole thing is finished. Separate tasks make
-"Technology is done, Marketing is still working" the ordinary case, and every screen
+"Tech is done, Marketing is still working" the ordinary case, and every screen
 downstream — My week, Workload, the Done report, approval — keeps working unchanged,
 because each copy is just a task.
 
