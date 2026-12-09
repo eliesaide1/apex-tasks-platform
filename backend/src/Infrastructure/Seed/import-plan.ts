@@ -2,6 +2,12 @@
 //
 //   npm run import-plan -- --file <plan.json> --url https://aptasks.apexlb.tech --email <admin>
 //   APEX_PASSWORD=… npm run import-plan -- --file <plan.json> --url … --email … --commit
+//   …                                                                   --sync --commit
+//
+// --sync also corrects requests that are already in the portal, so a plan that is fixed
+// after it was imported can be applied without reopening three hundred tasks by hand.
+// On those rows the plan wins over anything typed in the app, which is why it prints
+// every change it intends to make and still does nothing without --commit.
 //
 // Without --commit it changes nothing and prints what it would create, which is the
 // mode worth running first: a plan of this size is a few hundred rows, and the only
@@ -51,6 +57,8 @@ const base = (flag("url") ?? "http://localhost:4000").replace(/\/$/, "");
 const email = flag("email");
 const password = process.env.APEX_PASSWORD;
 const commit = args.includes("--commit");
+// Correct tasks on requests that are already there, instead of leaving them as they were.
+const sync = args.includes("--sync");
 
 if (!file || !email) {
   console.error("Usage: npm run import-plan -- --file <plan.json> --url <portal url> --email <admin email> [--commit]");
@@ -87,15 +95,19 @@ async function api(method: string, path: string, body?: unknown) {
 }
 
 /** Every object in a response that looks like a request, however the payload is nested. */
-function titlesIn(value: unknown, found = new Set<string>()) {
-  if (Array.isArray(value)) value.forEach((v) => titlesIn(v, found));
+function indexIn(value: unknown, found = new Map<string, number>()) {
+  if (Array.isArray(value)) value.forEach((v) => indexIn(v, found));
   else if (value && typeof value === "object") {
     const o = value as Record<string, unknown>;
-    if (typeof o.title === "string" && typeof o.number === "number") found.add(o.title.trim().toLowerCase());
-    Object.values(o).forEach((v) => titlesIn(v, found));
+    if (typeof o.title === "string" && typeof o.number === "number") found.set(o.title.trim().toLowerCase(), o.number);
+    Object.values(o).forEach((v) => indexIn(v, found));
   }
   return found;
 }
+
+/** "H04 - Dependency Injection" → "H04". The stable handle a plan row keeps across edits. */
+const codeOf = (title: string) => title.split(" - ")[0]!.trim().toUpperCase();
+const day = (d?: string | null) => (d ? String(d).slice(0, 10) : null);
 
 try {
   if (!commit) console.log("DRY RUN — nothing will be created. Add --commit to write.\n");
@@ -154,13 +166,73 @@ try {
     console.log(`Matched ${wanted.size} assignee(s) to accounts.`);
   }
 
-  const seen = password ? titlesIn(await api("GET", "/tasks")) : new Set<string>();
+  const seen = password ? indexIn(await api("GET", "/tasks")) : new Map<string, number>();
   const idOf = (name?: string | null) => (name ? (people.get(name.trim().toLowerCase()) ?? null) : null);
 
-  let made = 0, skipped = 0, tasks = 0;
+  /** What one task should look like, per the plan. Sent whole: an update replaces fields. */
+  const taskBody = (t: PlanTask, r: PlanRequest) => ({
+    title: t.title,
+    description: t.description ?? "",
+    kind: t.kind ?? "Development",
+    assignee: idOf(t.assignee ?? r.assignee),
+    estimateHours: t.estimateHours ?? null,
+    dueDate: t.dueDate ?? null,
+    // So the task shows up on its owner's My week rather than only in the tree; the
+    // server snaps whatever date it is given back to that week's Monday.
+    plannedWeek: t.dueDate ?? null,
+  });
+
+  /**
+   * Brings an already-imported request's tasks back in line with the plan, matching each
+   * row by its code (H04, W12) rather than its title — the title is the thing most likely
+   * to be what changed. The plan wins: anything edited in the portal on a row the plan
+   * also describes is overwritten, which is the point of running it and the reason it
+   * prints every change and needs --commit.
+   */
+  async function syncTasks(r: PlanRequest) {
+    const number = seen.get(r.title.trim().toLowerCase());
+    if (number === undefined) return 0;
+    const detail = await api("GET", `/tasks/${number}`);
+    const live: { id: string; title: string; description?: string | null; kind?: string; estimateMins?: number | null; dueDate?: string | null }[] =
+      detail.tasks ?? detail.request?.tasks ?? [];
+    const byCode = new Map(live.map((t) => [codeOf(t.title), t]));
+
+    let changed = 0;
+    for (const t of r.tasks) {
+      const cur = byCode.get(codeOf(t.title));
+      if (!cur) {
+        console.log(`  +      #${number} ${codeOf(t.title)} is in the plan but not in the portal — add it by hand`);
+        continue;
+      }
+      const want = taskBody(t, r);
+      const diffs = [
+        cur.title !== want.title && "title",
+        (cur.description ?? "") !== want.description && "description",
+        (cur.kind ?? "") !== want.kind && "kind",
+        (cur.estimateMins ?? null) !== (want.estimateHours === null ? null : want.estimateHours * 60) && "estimate",
+        day(cur.dueDate) !== day(want.dueDate) && "due date",
+      ].filter(Boolean);
+      if (!diffs.length) continue;
+      changed++;
+      console.log(`  ${commit ? "fix   " : "would "} #${number} ${codeOf(t.title)} ${diffs.join(", ")}`);
+      if (cur.title !== want.title) console.log(`           was: ${cur.title.slice(0, 110)}`);
+      if (commit) await api("PATCH", `/task-items/${cur.id}`, want);
+    }
+    if (!changed) console.log(`  ok     #${number} ${r.title} — matches the plan`);
+    return changed;
+  }
+
+  let made = 0, skipped = 0, tasks = 0, fixed = 0;
   for (const r of plan.requests) {
     if (seen.has(r.title.trim().toLowerCase())) {
-      console.log(`  skip   ${r.ref ?? ""} ${r.title} — already in the portal`);
+      // Already there. With --sync, bring its tasks back in line with the plan: a plan
+      // gets corrected after it has been imported — a mis-read row, a re-estimated task
+      // — and without this the only way to apply the correction is by hand, task by
+      // task, which is how a portal and a plan drift apart for good.
+      if (sync && password) fixed += await syncTasks(r);
+      else {
+        console.log(`  skip   ${r.ref ?? ""} ${r.title} — already in the portal`);
+      }
       skipped++;
       continue;
     }
@@ -175,17 +247,7 @@ try {
       // queueing behind an approval step the planning already was. Honoured only for an
       // account allowed to bypass; anyone else's lands pending, which is also correct.
       bypassApproval: true,
-      tasks: r.tasks.map((t) => ({
-        title: t.title,
-        description: t.description ?? "",
-        kind: t.kind ?? "Development",
-        assignee: idOf(t.assignee ?? r.assignee),
-        estimateHours: t.estimateHours ?? null,
-        dueDate: t.dueDate ?? null,
-        // So the task shows up on its owner's My week rather than only in the tree;
-        // the server snaps whatever date it is given back to that week's Monday.
-        plannedWeek: t.dueDate ?? null,
-      })),
+      tasks: r.tasks.map((t) => taskBody(t, r)),
     };
     if (!commit) {
       console.log(`  would  ${r.ref ?? ""} ${r.title} → ${r.assignee} (${r.tasks.length} tasks)`);
@@ -200,6 +262,7 @@ try {
   }
 
   console.log(`\n${commit ? "Created" : "Would create"} ${made} request(s) and ${tasks} task(s); skipped ${skipped} already there.`);
+  if (sync) console.log(`${commit ? "Corrected" : "Would correct"} ${fixed} task(s) on requests that were already imported.`);
   if (commit) {
     console.log(
       "Each assignee gets one email per request that landed on them — not one per task.\n" +
