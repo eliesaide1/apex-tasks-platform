@@ -9,6 +9,7 @@
     "start": "node --enable-source-maps dist/index.js",
     "seed": "tsx src/Infrastructure/Seed/index.ts",
     "accounts": "tsx src/Infrastructure/Seed/accounts.ts",
+    "import-plan": "tsx src/Infrastructure/Seed/import-plan.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
