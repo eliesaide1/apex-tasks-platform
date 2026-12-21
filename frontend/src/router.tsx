@@ -74,6 +74,9 @@ export const router = createBrowserRouter([
             element: <AP_RequireRole gate="admin" />,
             children: [
               { path: "admin/projects", lazy: screen(() => import("@/screens/projects-screen/projects-screen")) },
+              // Clients are commercial, so the list is the CEO's and the CTO's. Everyone
+              // still sees which client a request is for, wherever requests are shown.
+              { path: "admin/clients", lazy: screen(() => import("@/screens/clients-screen/clients-screen")) },
               { path: "admin/users", lazy: screen(() => import("@/screens/admin-users-screen/admin-users-screen")) },
               { path: "admin/users/new", lazy: screen(() => import("@/screens/admin-user-new-screen/admin-user-new-screen")) },
               { path: "admin/users/:id", lazy: screen(() => import("@/screens/admin-user-screen/admin-user-screen")) },

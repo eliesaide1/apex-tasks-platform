@@ -11,6 +11,7 @@ import { requireAppHeader } from "./Middleware/csrf";
 import { authController } from "./AuthController";
 import { coreController } from "./CoreController";
 import { tasksController } from "./TasksController";
+import { clientsController } from "./ClientsController";
 import { peopleController } from "./PeopleController";
 import { scheduleController } from "./ScheduleController";
 import { reportsController } from "./ReportsController";
@@ -54,7 +55,7 @@ export function createApp() {
   app.use("/api", loadUser, requireAppHeader);
   app.use("/api", authController); // /auth/* handles its own auth rules
   app.use("/api", requireAuth);
-  app.use("/api", coreController, tasksController, peopleController, scheduleController, reportsController, salesController, marketingController);
+  app.use("/api", coreController, tasksController, clientsController, peopleController, scheduleController, reportsController, salesController, marketingController);
   app.use("/api", apiNotFound);
 
   // Production: serve the built React app from the same origin.

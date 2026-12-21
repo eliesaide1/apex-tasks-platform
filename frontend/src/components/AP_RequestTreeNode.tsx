@@ -50,6 +50,14 @@ export function AP_RequestTreeNode({
               {r.project.code}
             </span>
           )}
+          {/* Whose work it is. Shown to everybody — managing the client list is the
+              admins', but reading a request without knowing who it is for is guesswork. */}
+          {r.client && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+              <span className="size-2 rounded-full" style={{ background: r.client.color ?? "#94a3b8" }} aria-hidden="true" />
+              {r.client.name}
+            </span>
+          )}
           {r.status !== "OPEN" && <AP_RequestStatusBadge status={r.status} />}
         </summary>
         <AP_RequestApproval number={r.number} approval={r.approval} />

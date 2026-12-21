@@ -58,7 +58,7 @@ export default function RequestScreen() {
 function RequestView({ r, activity }: { r: RequestDetail; activity: RequestActivity[] }) {
   const navigate = useNavigate();
   const me = useMe();
-  const { projects, users } = useLookups();
+  const { projects, users, clients } = useLookups();
   // Anyone may hold a task, in any department, so the picker offers everyone. Limiting it
   // to the project's team silently blanked the assignee of a cross-department task: no
   // option matched, the browser fell back to "Unassigned", and saving an unrelated field
@@ -109,6 +109,12 @@ function RequestView({ r, activity }: { r: RequestDetail; activity: RequestActiv
               {r.project.code}
             </span>
             <span className="text-sm text-slate-500">{r.project.name}</span>
+            {r.client && (
+              <span className="inline-flex items-center gap-1 text-sm font-medium text-slate-700">
+                <span className="size-2.5 rounded-full" style={{ background: r.client.color ?? "#94a3b8" }} aria-hidden="true" />
+                {r.client.name}
+              </span>
+            )}
             <AP_Badge tone="slate">
               <AP_TypeIcon type={r.type} className="size-3.5" />
               {REQUEST_TYPE_LABELS[r.type as RequestType] ?? r.type}
@@ -299,7 +305,7 @@ function RequestView({ r, activity }: { r: RequestDetail; activity: RequestActiv
                 </button>
                 {editingRequest && (
                   <form className="mt-3" onSubmit={submit((b) => update.mutate(b))}>
-                    <AP_RequestFields projects={projects} request={r} />
+                    <AP_RequestFields projects={projects} clients={clients} request={r} />
                     <div className="mt-3 flex justify-end">
                       <AP_Button type="submit" size="sm" disabled={update.isPending}>
                         {update.isPending ? "Saving…" : "Save"}

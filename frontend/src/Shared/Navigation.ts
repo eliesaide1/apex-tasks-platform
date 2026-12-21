@@ -51,6 +51,7 @@ export const NAV: NavSection[] = [
     title: "Admin",
     items: [
       { href: "/admin/users", label: "Users & access", icon: "ShieldCheck", access: "admin" },
+      { href: "/admin/clients", label: "Clients", icon: "Building2", access: "admin" },
       { href: "/admin/projects", label: "Projects", icon: "FolderKanban", access: "admin" },
       { href: "/admin/activity", label: "Activity log", icon: "History", access: "admin" },
     ],

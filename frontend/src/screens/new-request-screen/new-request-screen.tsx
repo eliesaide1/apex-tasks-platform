@@ -25,8 +25,9 @@ export default function NewRequestScreen() {
   const user = useMe();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { projects, users, isLoading } = useLookups();
+  const { projects, users, clients, isLoading } = useLookups();
   const [projectId, setProjectId] = useState(params.get("project") ?? "");
+  const [clientId, setClientId] = useState(params.get("client") ?? "");
   // The project's department manager owns the request and is the default assignee, but
   // a task may go to anyone: raising work for another department is the normal case, and
   // the server accepts any active person here exactly as it does when a task is added to
@@ -72,6 +73,7 @@ export default function NewRequestScreen() {
       .filter((t) => t.title);
     create.mutate({
       project: get("project"),
+      client: get("client"),
       title: get("title"),
       description: get("description"),
       type: get("type"),
@@ -82,6 +84,7 @@ export default function NewRequestScreen() {
   }
 
   const activeProjects = projects.filter((p) => !p.archived);
+  const activeClients = clients.filter((c) => !c.archived);
 
   return (
     <div className="max-w-4xl">
@@ -98,10 +101,24 @@ export default function NewRequestScreen() {
         {!isLoading && (
           <form onSubmit={onSubmit} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <AP_Field label="Project">
+              {/* Who it is for, and which team does it. Asked first, because they are the
+                  two things somebody reading the request later needs to know about it. */}
+              <AP_Field label="Client" hint="Our own work goes to APTasksBugs or APTasksProducts.">
+                <AP_Select name="client" required value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  <option value="" disabled>
+                    Choose a client…
+                  </option>
+                  {activeClients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </AP_Select>
+              </AP_Field>
+              <AP_Field label="Department" hint="The team that will do the work.">
                 <AP_Select name="project" required value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                   <option value="" disabled>
-                    Choose a project…
+                    Choose a department…
                   </option>
                   {activeProjects.map((p) => (
                     <option key={p.id} value={p.id}>

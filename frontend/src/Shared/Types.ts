@@ -41,7 +41,8 @@ export type LookupUser = {
 };
 export type LookupDepartment = { id: string; name: string; color: string; lead: string | null; order: number };
 export type LookupProject = { id: string; code: string; name: string; color: string; archived: boolean; department: string | null };
-export type Lookups = { users: LookupUser[]; departments: LookupDepartment[]; projects: LookupProject[] };
+export type LookupClient = { id: string; name: string; color: string; archived: boolean };
+export type Lookups = { users: LookupUser[]; departments: LookupDepartment[]; projects: LookupProject[]; clients: LookupClient[] };
 
 // ───────────────────────────── Dashboard, activity, notifications ─────────────────────────────
 
@@ -101,6 +102,8 @@ export type UserLite = { id: string; name: string; avatarUrl: string | null; tit
 /** Set when a task is one department's copy of work raised across several. */
 export type DeptLite = { id: string; name: string; color: string };
 export type ProjectLite = { id: string; code: string; name: string; color: string };
+/** Who a request is for. Null only on requests raised before clients existed. */
+export type ClientLite = { id: string; name: string; color: string | null };
 
 export type RequestSummary = {
   id: string;
@@ -113,6 +116,7 @@ export type RequestSummary = {
   closedAt: string | null;
   createdAt: string;
   project: ProjectLite;
+  client: ClientLite | null;
   owner: UserLite | null;
   approval: RequestApproval;
   phases: RequestPhases;
@@ -238,6 +242,16 @@ export type MyWeek = {
 /** A project's department manager (owner of its requests) and who its tasks may go to. */
 export type TeamPerson = { id: string; name: string; title: string; avatarUrl: string | null };
 export type ProjectTeam = { lead: TeamPerson | null; department: { id: string; name: string } | null; members: TeamPerson[] };
+
+export type ClientRow = {
+  id: string;
+  name: string;
+  color: string;
+  description: string | null;
+  archived: boolean;
+  openRequests: number;
+  totalRequests: number;
+};
 
 export type ProjectRow = ProjectLite & {
   description: string | null;

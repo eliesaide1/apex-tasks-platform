@@ -2,6 +2,7 @@ import { Link, useLocation } from "react-router";
 import { useState } from "react";
 import {
   BookOpen,
+  Building2,
   CalendarCheck,
   CalendarClock,
   CircleHelp,
@@ -34,6 +35,7 @@ import { cn } from "@/Shared/format";
 import type { NavSection } from "@/Shared/Navigation";
 
 const ICONS: Record<string, LucideIcon> = {
+  Building2,
   BookOpen,
   CalendarCheck,
   CalendarClock,

@@ -32,6 +32,7 @@ import type {
   OrgPerson,
   ProfileResponse,
   ProjectRow,
+  ClientRow,
   ProjectTeam,
   RequestResponse,
   ScheduleData,
@@ -341,6 +342,12 @@ export const CreateProject = (project: Body) => post<unknown>("/projects", proje
 export const UpdateProject = (id: string, project: Body) => patch<unknown>(`/projects/${id}`, project);
 
 export const DeleteProject = (id: string) => del<Ok>(`/projects/${id}`);
+
+// ── Clients (admin) ──
+export const GetClients = async () => await get<{ clients: ClientRow[]; unassigned: number }>("/clients");
+export const CreateClient = (client: Body) => post<unknown>("/clients", client);
+export const UpdateClient = (id: string, client: Body) => patch<unknown>(`/clients/${id}`, client);
+export const DeleteClient = (id: string) => del<Ok>(`/clients/${id}`);
 
 // ───────────────────────────── People & org chart ─────────────────────────────
 

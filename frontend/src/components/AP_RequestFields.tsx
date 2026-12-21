@@ -11,11 +11,14 @@ import { AP_Textarea } from "./AP_Textarea";
 /** Fields for editing a request. Names match the backend request input. */
 export function AP_RequestFields({
   projects,
+  clients,
   request,
 }: {
   projects: { id: string; code: string; name: string }[];
+  clients: { id: string; name: string; archived: boolean }[];
   request: {
     project: { id: string };
+    client: { id: string; name: string } | null;
     title: string;
     description: string | null;
     type: string;
@@ -35,7 +38,23 @@ export function AP_RequestFields({
       <AP_Field label="Description" className="sm:col-span-6">
         <AP_Textarea name="description" rows={3} defaultValue={request.description ?? ""} />
       </AP_Field>
-      <AP_Field label="Project" className="sm:col-span-3">
+      {/* Carried on every save, not only when it is being changed: the update replaces
+          the request's fields, so a client left out of the form would be cleared by an
+          edit that had nothing to do with it. It is also how the requests raised before
+          clients existed get one. */}
+      <AP_Field label="Client" className="sm:col-span-3">
+        <AP_Select name="client" defaultValue={request.client?.id ?? ""}>
+          <option value="">— No client yet</option>
+          {clients
+            .filter((c) => !c.archived || c.id === request.client?.id)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+        </AP_Select>
+      </AP_Field>
+      <AP_Field label="Department" className="sm:col-span-3">
         <AP_Select name="project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>

@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-import { Activity, Announcement, Comment, Counter, Notification, Project, Request, Task } from "../../Model";
+import { Activity, Announcement, Client, Comment, Counter, Notification, Project, Request, Task } from "../../Model";
 import type { People } from "./people";
 
 const DAY = 86_400_000;
@@ -17,6 +17,16 @@ export async function seedWork(p: People) {
   const day = (n: number) => new Date(monday.getTime() + n * DAY); // 0 = Monday
   const ago = (days: number) => new Date(Date.now() - days * DAY);
 
+  // Who the work is for. Two real clients, and two for our own work: a bug in the portal
+  // and a product built before anyone has bought it both need somewhere to go, and
+  // "no client" is a worse answer than naming ourselves.
+  const [guru, via, aptBugs, aptProducts] = await Client.insertMany([
+    { name: "Guru", color: "#00b3a4", description: "Client platforms and workflow systems." },
+    { name: "VIA Barber House", color: "#f5bd1f", description: "Booking, content and campaign work." },
+    { name: "APTasksBugs", color: "#dc2626", description: "Bugs and local fixes in Apex's own systems." },
+    { name: "APTasksProducts", color: "#7c3aed", description: "Apex products built without a client behind them yet." },
+  ]);
+
   const [plat, data, mkt, sal, ops] = await Project.insertMany([
     { code: "PLAT", name: "Platform & Delivery", color: "#00b3a4", department: p.depts.technology._id, description: "Client platforms and workflow systems: build, infrastructure, releases and this portal." },
     { code: "AID", name: "AI & Data", color: "#0891b2", department: p.depts.technology._id, description: "Data pipelines, reporting and AI integration work." },
@@ -29,6 +39,7 @@ export async function seedWork(p: People) {
   type T = { title: string; kind: string; assignee: Id; status?: string; estimateMins?: number; dueDate?: Date; plannedWeek?: Date; blocker?: string };
   type R = {
     project: Id;
+    client: Id;
     title: string;
     description?: string;
     type: string;
@@ -46,6 +57,7 @@ export async function seedWork(p: People) {
   const requests: R[] = [
     {
       project: plat!._id,
+      client: guru!._id,
       title: "Client workflow portal — first release",
       description: "Replace the client's spreadsheet hand-offs with the workflow portal: request intake, approval and a delivery view.",
       type: "FEATURE",
@@ -63,6 +75,7 @@ export async function seedWork(p: People) {
     },
     {
       project: plat!._id,
+      client: guru!._id,
       title: "Frontend performance and reliability audit",
       type: "TASK",
       priority: "MEDIUM",
@@ -78,6 +91,7 @@ export async function seedWork(p: People) {
     },
     {
       project: plat!._id,
+      client: guru!._id,
       title: "Redesign the client onboarding flow",
       description: "Needs a decision on which fields sales must capture before delivery picks a new client up.",
       type: "FEATURE",
@@ -92,6 +106,7 @@ export async function seedWork(p: People) {
     },
     {
       project: data!._id,
+      client: via!._id,
       title: "Client reporting pipeline",
       description: "One nightly pipeline feeding the client's operational reports, replacing four hand-built exports.",
       type: "FEATURE",
@@ -108,6 +123,7 @@ export async function seedWork(p: People) {
     },
     {
       project: mkt!._id,
+      client: via!._id,
       title: "Case-study campaign",
       type: "CONTENT",
       priority: "HIGH",
@@ -124,6 +140,7 @@ export async function seedWork(p: People) {
     },
     {
       project: mkt!._id,
+      client: via!._id,
       title: "Monthly marketing report",
       type: "CONTENT",
       priority: "MEDIUM",
@@ -136,6 +153,7 @@ export async function seedWork(p: People) {
     },
     {
       project: sal!._id,
+      client: guru!._id,
       title: "Q4 pipeline follow-up",
       description: "Work the open proposals to a decision rather than letting them age quietly.",
       type: "TASK",
@@ -155,6 +173,7 @@ export async function seedWork(p: People) {
       // this one sits in Gabriel's queue and counts towards nobody's week until he
       // accepts it. Drop `pending` to have it open like the rest.
       project: plat!._id,
+      client: guru!._id,
       pending: true,
       title: "Single sign-on for the client portal",
       description: "Raised by marketing for the technology team — the normal cross-team case, and it waits for approval before it becomes anybody's work.",
@@ -168,6 +187,7 @@ export async function seedWork(p: People) {
     },
     {
       project: ops!._id,
+      client: aptProducts!._id,
       title: "Finish rolling the team onto Apex Tasks",
       description: "Everyone signed in, availability filled in, and the week's work actually on the board rather than in a chat thread.",
       type: "TASK",

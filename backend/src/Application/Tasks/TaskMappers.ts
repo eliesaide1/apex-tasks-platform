@@ -30,6 +30,9 @@ export const zEstimate = z
 
 export const requestInput = z.object({
   project: z.string({ error: "Choose a project." }).min(1, "Choose a project.").pipe(zId),
+  // Optional here so the requests raised before clients existed can still be edited and
+  // given one; raising a *new* request without a client is refused (see createInput).
+  client: zRef,
   title: z.string().trim().min(1, "Title is required.").max(200),
   description: zText(5000),
   type: z.enum(REQUEST_TYPES).default("TASK"),
@@ -85,6 +88,12 @@ export function userLite(u: Lean | null | undefined) {
 export function deptLite(d: Lean | null | undefined) {
   if (!d || !d._id) return null;
   return { id: String(d._id), name: d.name as string, color: (d.color as string) ?? "#64748b" };
+}
+
+/** A client as every request shows it: the name, and the colour it is drawn in. */
+export function clientLite(c: Lean | null | undefined) {
+  if (!c || typeof c !== "object" || !("name" in c)) return null;
+  return { id: String((c as Lean)._id), name: String((c as Lean).name), color: ((c as Lean).color as string) ?? null };
 }
 
 export function projectLite(p: Lean | null | undefined) {
@@ -216,6 +225,7 @@ export function serializeRequest(r: Lean, viewer?: Viewer) {
     closedAt: r.closedAt ?? null,
     createdAt: r.createdAt,
     project: projectLite(r.project),
+    client: clientLite(r.client),
     owner: userLite(r.owner),
     createdBy: userLite(r.createdBy),
     approval: serializeApproval(r, viewer),

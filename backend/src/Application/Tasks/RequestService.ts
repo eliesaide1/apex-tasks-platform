@@ -1,6 +1,6 @@
 // Requests (tickets) and their comments. Requests are addressed by `number` (#id).
 import { z } from "zod";
-import { Activity, Comment, Notification, Project, Request, Task, User, nextRequestNumber, type UserDoc } from "../../Model";
+import { Activity, Client, Comment, Notification, Project, Request, Task, User, nextRequestNumber, type UserDoc } from "../../Model";
 import { badRequest, forbidden, notFound } from "../Common/errors";
 import { parse, zId } from "../Common/validation";
 import { canEditRequest, canManageTasks, canSeeAllTasks, sameId } from "../Common/permissions";
@@ -48,8 +48,9 @@ export async function requestAccess(user: UserDoc, r: { _id: unknown; project?: 
   throw notFound("Request not found");
 }
 
-export async function assertRefs(input: { project?: string | null; owner?: string | null; assignees?: (string | null)[] }) {
+export async function assertRefs(input: { project?: string | null; client?: string | null; owner?: string | null; assignees?: (string | null)[] }) {
   if (input.project && !(await Project.exists({ _id: input.project }))) throw badRequest("Choose a valid project.");
+  if (input.client && !(await Client.exists({ _id: input.client }))) throw badRequest("Choose a valid client.");
   const people = [input.owner, ...(input.assignees ?? [])].filter((v): v is string => !!v);
   if (people.length) {
     const found = await User.countDocuments({ _id: { $in: [...new Set(people)] } });
@@ -106,6 +107,7 @@ export async function listTree(user: UserDoc, q: Record<string, string | undefin
     Request.find({ ...filter, ...statusFilter, $and: [...scope, approvalFilter] })
       .sort({ number: -1 })
       .populate("project", "code name color")
+      .populate("client", "name color")
       .populate("owner", "name avatarUrl")
       .lean(),
     Request.countDocuments({ ...filter, status: "WAITING_INFO", ...(scope.length ? { $and: scope } : {}) }),
@@ -153,6 +155,9 @@ export async function listTree(user: UserDoc, q: Record<string, string | undefin
 
 const createInput = requestInput.extend({
   tasks: z.array(taskInput).max(50).default([]),
+  // Required when raising one, unlike on edit: every new request is for somebody, and the
+  // moment it is being written is the only moment anybody knows who without asking.
+  client: z.string({ error: "Choose a client." }).min(1, "Choose a client.").pipe(zId),
 });
 
 /**
@@ -162,7 +167,7 @@ const createInput = requestInput.extend({
  */
 export async function createRequest(user: UserDoc, input: unknown) {
   const body = parse(createInput, input);
-  await assertRefs({ project: body.project, assignees: body.tasks.map((t) => t.assignee) });
+  await assertRefs({ project: body.project, client: body.client, assignees: body.tasks.map((t) => t.assignee) });
   // The project's department manager owns the request, and is who an unassigned task
   // falls to. Who may *hold* a task is not a function of the project, though: raising a
   // request for another department is the normal case — sales asking for platform work —
@@ -231,6 +236,7 @@ export async function getRequest(user: UserDoc, numberParam: string) {
   const [r, allTasks, comments, allActivity] = await Promise.all([
     Request.findById(found._id)
       .populate("project", "code name color")
+      .populate("client", "name color")
       .populate("owner", USER_FIELDS)
       .populate("createdBy", "name")
       .lean(),
@@ -269,7 +275,7 @@ export async function updateRequest(user: UserDoc, numberParam: string, input: u
   const r = await findRequest(numberParam);
   if (!canEditRequest(user, r)) throw forbidden("You cannot edit this request.");
   const body = parse(requestInput, input);
-  await assertRefs({ project: body.project });
+  await assertRefs({ project: body.project, client: body.client });
   // Owner follows the project: moving a request to another project hands it to that manager.
   const team = await getProjectTeam(body.project);
   const owner = team.lead?.id ?? idOf(r.owner);

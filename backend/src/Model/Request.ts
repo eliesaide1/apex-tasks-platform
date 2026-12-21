@@ -59,6 +59,10 @@ const requestSchema = new Schema(
     dueDate: Date,
     closedAt: Date,
     project: { type: ObjectId, ref: "Project", required: true, index: true },
+    // Who the work is for. Not required at the schema level, because thirty requests
+    // predate clients existing and a required field would have made every one of them
+    // unsaveable; the form asks for it, and raising a new request without one is refused.
+    client: { type: ObjectId, ref: "Client", default: null, index: true },
     createdBy: { type: ObjectId, ref: "User", default: null },
     owner: { type: ObjectId, ref: "User", default: null },
     // A new request waits for approval before it becomes real work. Gabriel's open
