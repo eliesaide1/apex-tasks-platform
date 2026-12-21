@@ -13,8 +13,6 @@ export type SessionUser = {
   mustChangePassword: boolean;
   /** May approve other people's new requests. */
   canApproveRequests: boolean;
-  /** May tick "bypass" when the approver is unavailable. */
-  canBypassApproval: boolean;
   /** Own requests open straight away, with no approval step. */
   skipsRequestApproval: boolean;
   /** May approve tasks raised for other people. */
@@ -170,7 +168,7 @@ export type Attachment = {
 /** Whether a new request has been approved, and whether this viewer may decide it. */
 export type RequestApproval = {
   status: "PENDING" | "APPROVED" | "REJECTED";
-  /** Opened without review — the author skips approval, or ticked bypass. */
+  /** Opened without review, because whoever raised it can approve requests. */
   auto: boolean;
   bypassed: boolean;
   note: string | null;

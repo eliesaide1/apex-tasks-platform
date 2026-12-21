@@ -9,6 +9,7 @@
 //   Gabriel rejects it         -> whoever raised it, with the reason
 //   a task that skips approval -> the person it landed on, straight away
 //   a request raised           -> its approvers (Gabriel or Elie)
+//   a request opened by one of them -> the other approvers, so nothing opens unseen
 //   a request is decided       -> its author, and its new owner on approval
 //
 // Every send is best-effort: an in-app Notification has already been written by the
@@ -349,6 +350,37 @@ export async function mailRequestRaised(opts: {
       facts: [{ label: "Tasks on it", value: String(opts.taskCount) }],
       action: open(opts.request, "Approve or reject it"),
       note: "Until it is approved it is not work: it stays out of the workload, out of everyone's week, and its phases do not open.",
+    },
+  });
+}
+
+/**
+ * A request that opened without an approval step, because the person who raised it is an
+ * approver. Sent to the other approvers — the CEO, in practice.
+ *
+ * Nothing is being asked of them: it is already open and the work has already landed on
+ * someone. That is exactly why it is sent. The one case where approval was skipped was
+ * also the one case nobody was told about, which made "it never needed approving" and "it
+ * was never seen" indistinguishable from the outside.
+ */
+export async function mailRequestOpened(opts: {
+  request: RequestLike & { description?: string | null };
+  author: { name: string };
+  approvers: { name: string; email: string }[];
+  taskCount: number;
+}) {
+  const to = opts.approvers.filter((a) => a.email);
+  if (!to.length) return;
+  await sendMail({
+    to: to.map((r) => r.email),
+    subject: `${ref(opts.request)} opened without approval`,
+    blocks: {
+      heading: "A request opened without approval",
+      intro: `${opts.author.name} raised ${ref(opts.request)}. It opened straight away, because they can approve requests.`,
+      ...(opts.request.description ? { quote: opts.request.description } : {}),
+      facts: [{ label: "Tasks on it", value: String(opts.taskCount) }],
+      action: open(opts.request),
+      note: "Nothing is waiting on you — the work is already open. This is so you know it is.",
     },
   });
 }

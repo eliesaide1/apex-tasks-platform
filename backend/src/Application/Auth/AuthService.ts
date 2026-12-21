@@ -19,7 +19,6 @@ export function sessionUser(u: UserDoc) {
     timezone: u.timezone,
     mustChangePassword: u.mustChangePassword,
     canApproveRequests: !!u.canApproveRequests,
-    canBypassApproval: !!u.canBypassApproval,
     skipsRequestApproval: !!u.skipsRequestApproval,
     canApproveTasks: !!u.canApproveTasks,
     skipsTaskApproval: !!u.skipsTaskApproval,

@@ -5,7 +5,7 @@ import { badRequest, forbidden, notFound } from "../Common/errors";
 import { parse, zId } from "../Common/validation";
 import { canEditRequest, canManageTasks, canSeeAllTasks, sameId } from "../Common/permissions";
 import { logActivity, notify } from "../Common/activity";
-import { mailMentioned, mailRequestRaised, mailRequestStatusChanged, mailTasksAssigned } from "../Common/mail";
+import { mailMentioned, mailRequestOpened, mailRequestRaised, mailRequestStatusChanged, mailTasksAssigned } from "../Common/mail";
 import { isId } from "../../Infrastructure/Database/database";
 import { REQUEST_STATUSES, REQUEST_STATUS_LABELS, TASK_STATUS_LABELS } from "../Shared/constants";
 import { dropAttachments } from "./AttachmentCleanup";
@@ -153,13 +153,11 @@ export async function listTree(user: UserDoc, q: Record<string, string | undefin
 
 const createInput = requestInput.extend({
   tasks: z.array(taskInput).max(50).default([]),
-  // Offered only to people who may use it; ignored for anyone else.
-  bypassApproval: z.coerce.boolean().default(false),
 });
 
 /**
- * Anyone may raise a request — that is what the approval step is for. Only people who
- * skip approval (or may bypass it) get one that opens straight away; everyone else's
+ * Anyone may raise a request — that is what the approval step is for. An approver's own
+ * opens straight away and the other approvers are emailed that it did; everyone else's
  * waits for Gabriel or Elie. Editing and deleting stay admin-only.
  */
 export async function createRequest(user: UserDoc, input: unknown) {
@@ -176,9 +174,9 @@ export async function createRequest(user: UserDoc, input: unknown) {
   const team = await getProjectTeam(body.project);
   const owner = team.lead?.id ?? user.id;
 
-  const { tasks, bypassApproval, ...data } = body;
+  const { tasks, ...data } = body;
   const number = await nextRequestNumber();
-  const approval = approvalOnCreate(user, bypassApproval);
+  const approval = approvalOnCreate(user);
   const request = await Request.create({ ...data, owner, createdBy: user.id, number, approval });
   const created = await Task.insertMany(
     tasks.map((t, i) => ({ ...taskFields(t), assignee: t.assignee ?? team.lead?.id ?? null, request: request._id, order: i, createdBy: user.id })),
@@ -191,7 +189,7 @@ export async function createRequest(user: UserDoc, input: unknown) {
     entity: "Request",
     entityId: number,
     action: "created",
-    summary: `created request #${number} "${request.title}"${pending ? " — waiting for approval" : approval.bypassed ? " — opened without approval (bypass)" : ""}`,
+    summary: `created request #${number} "${request.title}"${pending ? " — waiting for approval" : approval.bypassed ? " — opened without approval" : ""}`,
     link,
   });
 
@@ -210,6 +208,15 @@ export async function createRequest(user: UserDoc, input: unknown) {
     // It opened without an approval step, so nothing later will tell the assignees. One
     // email each, however many of the request's tasks landed on them.
     await mailTasksAssigned({ request, author: user, tasks: created.map((t) => ({ task: t, assigneeId: t.assignee })) });
+    // And the approvers who were skipped are told, because a request that opens without
+    // approval is the one somebody else most needs to know opened.
+    if (approval.bypassed) {
+      const approvers = await approversFor(user.id);
+      for (const a of approvers) {
+        await notify({ user: a._id, actor: user.id, title: `Request #${number} opened without approval`, body: request.title, link });
+      }
+      await mailRequestOpened({ request, author: user, approvers, taskCount: created.length });
+    }
   }
   // Task ids come back in the order they were submitted, so the client can attach the
   // files it collected per row — the tasks only exist now.

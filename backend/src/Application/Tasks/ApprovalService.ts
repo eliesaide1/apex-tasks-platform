@@ -1,14 +1,16 @@
 // New requests need approval before they become real work.
 //
 //   Gabriel (CEO)             opens straight away — he is the top of the chain
-//   Elie (CTO)                needs Gabriel, or may tick "bypass" when Gabriel is away
+//   Elie (CTO)                opens straight away; the CEO is emailed that it did
 //   everyone else             needs Gabriel or Elie
 //
-// Expressed through flags on the user (canApproveRequests, skipsRequestApproval,
-// canBypassApproval) rather than names, so the chain survives people changing roles.
+// Expressed through flags on the user (canApproveRequests, skipsRequestApproval)
+// rather than names, so the chain survives people changing roles.
 //
-// Nobody approves their own request. That is the whole point of the step, and it is also
-// what decides Elie's case: he can approve, so the only approver left for him is Gabriel.
+// Nobody approves their own request, which is why an approver's own opens rather than
+// waiting: the only person left to decide it would be the other approver, and making the
+// CTO queue behind the CEO for his own work is a delay, not a check. The check that
+// remains is visibility — the other approvers are emailed the moment it opens.
 import { z } from "zod";
 import { Request, User, type UserDoc } from "../../Model";
 import { badRequest, forbidden } from "../Common/errors";
@@ -27,13 +29,20 @@ export async function approversFor(authorId: string) {
 }
 
 /**
- * What happens when `user` creates a request. `bypass` is the checkbox offered to people
- * who may use it; it is ignored for anyone else rather than being an error, so a stale
- * form cannot grant someone an approval they are not entitled to.
+ * What happens when `user` creates a request.
+ *
+ * An approver's own request opens straight away. Nobody approves their own, so with both
+ * approvers able to decide everybody else's, a request raised by one of them could only
+ * ever wait on the other — a queue rather than a safeguard, and the CEO hears about it
+ * either way because opening one without approval emails the other approvers.
+ *
+ * There is no bypass any more. It existed so the CTO could open a request when the CEO
+ * was away, which is now simply what happens, and it was never meant for anyone else.
  */
-export function approvalOnCreate(user: UserDoc, bypass: boolean) {
+export function approvalOnCreate(user: UserDoc) {
   if (user.skipsRequestApproval) return { status: "APPROVED" as const, auto: true, bypassed: false };
-  if (bypass && user.canBypassApproval) return { status: "APPROVED" as const, auto: true, bypassed: true };
+  // Marked as opened without review, so the request itself says so on the screen.
+  if (user.canApproveRequests) return { status: "APPROVED" as const, auto: true, bypassed: true };
   return { status: "PENDING" as const, auto: false, bypassed: false };
 }
 

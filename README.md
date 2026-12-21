@@ -188,11 +188,18 @@ A new request is not work until someone signs off on it.
 | Who raises it | What happens |
 |---|---|
 | **Gabriel** (CEO) | Opens straight away — he is the top of the chain |
-| **Elie** (CTO) | Waits for **Gabriel**. Elie alone sees a **Bypass** checkbox for when Gabriel is away |
+| **Elie** (CTO) | Opens straight away — and **Gabriel is emailed** that it did |
 | **Anyone else** (Theresa, Robert) | Waits for **Gabriel or Elie** — either can approve |
 
-**Nobody approves their own request.** That is what the step is for, and it is also what
-decides Elie's case: he is an approver, so the only approver left for him is Gabriel.
+**Nobody approves their own request.** That is what the step is for — and it is why an
+approver's own request opens rather than waiting: the only person left to decide one of
+Elie's would be Gabriel, and making the CTO queue behind the CEO for his own work is a
+delay, not a check. What remains is visibility. Every request that opens this way emails
+the other approvers and shows **Opened without approval** on its own page, so skipping the
+step is never the same as skipping the audience.
+
+There is no bypass checkbox any more. It existed so the CTO could open a request while the
+CEO was away, which is now simply what happens, and it was never meant for anyone else.
 
 Anyone may *raise* a request — the **New request** button is on the dashboard, the task
 tree and My week for everybody, not only the admins. Editing and deleting stay admin-only.
@@ -209,9 +216,9 @@ everyone's tree except the author's and the approvers', and its
 [workflow phases](#request-workflow) do not open. Approving releases it; rejecting keeps
 the record (with the reason, which the author is notified of) but it never becomes work.
 
-Who can do what is stored as flags on the user — `canApproveRequests`,
-`skipsRequestApproval`, `canBypassApproval` — not as names, so the chain survives people
-changing roles or leaving.
+Who can do what is stored as flags on the user — `canApproveRequests` and
+`skipsRequestApproval` — not as names, so the chain survives people changing roles or
+leaving.
 
 A task's title is written in a **wrapping textarea**, not a single-line box, so a whole
 task can be typed out and read back. Up to 500 characters; line breaks are collapsed to

@@ -10,7 +10,7 @@ import { AP_Input } from "./AP_Input";
 /**
  * The approval banner on a request that has not been approved yet.
  *
- * Renders nothing once a request is approved in the normal way — only a bypassed one
+ * Renders nothing once a request is approved in the normal way — only one that opened
  * keeps a marker, so it stays visible that it opened without review.
  */
 export function AP_RequestApproval({ number, approval }: { number: number; approval: RequestApproval }) {
@@ -28,7 +28,7 @@ export function AP_RequestApproval({ number, approval }: { number: number; appro
     if (!approval.bypassed) return null;
     return (
       <p className="mt-1 ml-6 inline-flex items-center gap-1 text-xs text-amber-700">
-        <ShieldCheck className="size-3.5" /> Opened without approval (bypass)
+        <ShieldCheck className="size-3.5" /> Opened without approval
       </p>
     );
   }

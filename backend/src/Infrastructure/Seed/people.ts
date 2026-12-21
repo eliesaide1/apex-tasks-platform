@@ -58,10 +58,11 @@ export async function seedPeople() {
     name: "Elie Saide",
     title: "CTO",
     role: "ADMIN",
-    // Approves other people's requests; his own still need Gabriel, because nobody
-    // approves their own. The bypass box is for when Gabriel is away.
+    // Approves other people's requests, and his own open straight away: the only person
+    // left to decide one of his would be Gabriel, and making the CTO queue behind the CEO
+    // for his own work is a delay rather than a check. Gabriel is emailed each time one
+    // opens this way, so nothing opens unseen.
     canApproveRequests: true,
-    canBypassApproval: true,
     weeklyCapacityMins: h(30),
     manager: gabriel._id,
     department: depts.technology._id,
