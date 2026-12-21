@@ -121,15 +121,25 @@ try {
 
   const people = new Map<string, string>();
   let projectId: string | null = null;
+  let missing = true;
 
   if (password) {
     const lookups = await api("GET", "/lookups");
+    // Which requests are not in the portal yet — needed before the project is resolved,
+    // because whether a project has to exist depends on whether anything will be raised.
+    const already = indexIn(await api("GET", "/tasks"));
+    missing = plan.requests.some((r) => !already.has(r.title.trim().toLowerCase()));
     for (const u of lookups.users ?? []) people.set(String(u.name).trim().toLowerCase(), String(u.id));
 
     const existing = (lookups.projects ?? []).find((p: { code: string }) => p.code === plan.project.code);
     if (existing) {
       projectId = String(existing.id);
       console.log(`Project ${plan.project.code} already exists.`);
+    } else if (!missing) {
+      // Nothing to create, so there is nothing to put in a project. Making one anyway —
+      // on a --sync run whose whole purpose is to correct what is already there — leaves
+      // an empty project behind that nobody asked for.
+      console.log(`No project ${plan.project.code}, and nothing to create: leaving it alone.`);
     } else if (commit) {
       const team = (lookups.departments ?? []).find(
         (d: { name: string }) => d.name.trim().toLowerCase() === (plan.project.team ?? "").trim().toLowerCase(),
