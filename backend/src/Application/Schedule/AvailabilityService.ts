@@ -61,16 +61,22 @@ export async function replaceAvailability(user: UserDoc, userParam: string, inpu
 
   const { windows } = parse(z.object({ windows: z.array(windowSchema).max(100) }), input);
 
-  // Overlapping windows on the same day are almost always typos.
-  const byDay = new Map<number, { startMinute: number; endMinute: number }[]>();
+  // Two windows of the same kind overlapping on one day is almost always a typo. Two of
+  // different kinds is not: a work window and a contact window answer different questions
+  // — when someone is at work, and when they can be reached — and for most people the
+  // honest answer is the same hours twice. Refusing that made the pair unsayable, so the
+  // overlap is only compared within a kind.
+  const KIND_LABELS: Record<string, string> = { WORK: "Work", AVAILABLE: "Contact" };
+  const seen = new Map<string, { startMinute: number; endMinute: number }[]>();
   for (const w of windows) {
     if (w.kind === "OFF" || w.kind === "UNSPECIFIED") continue;
-    const list = byDay.get(w.dayOfWeek) ?? [];
+    const key = `${w.dayOfWeek}:${w.kind}`;
+    const list = seen.get(key) ?? [];
     if (list.some((o) => w.startMinute < o.endMinute && o.startMinute < w.endMinute)) {
-      throw badRequest(`${DAYS[w.dayOfWeek]}: windows overlap.`);
+      throw badRequest(`${DAYS[w.dayOfWeek]}: two ${KIND_LABELS[w.kind] ?? w.kind} windows overlap.`);
     }
     list.push(w);
-    byDay.set(w.dayOfWeek, list);
+    seen.set(key, list);
   }
 
   await Availability.deleteMany({ user: userId });
