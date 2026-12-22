@@ -7,6 +7,7 @@ import * as ProjectService from "../Application/Tasks/ProjectService";
 import * as AttachmentService from "../Application/Tasks/AttachmentService";
 import * as PhaseService from "../Application/Tasks/PhaseService";
 import * as ApprovalService from "../Application/Tasks/ApprovalService";
+import * as BugService from "../Application/Tasks/BugService";
 import * as PortalService from "../Application/Clients/PortalService";
 import * as MessageAttachments from "../Application/Clients/MessageAttachmentService";
 import { getProjectTeam } from "../Application/Tasks/ProjectTeam";
@@ -77,6 +78,29 @@ tasksController.post("/tasks/:number/phases/:phase/:action", async (req, res) =>
 // which includes everybody holding a task on it — they are the ones with the answer.
 tasksController.post("/tasks/:number/reply-client", async (req, res) => {
   res.status(201).json(await PortalService.replyToClient(me(req), String(req.params.number), req.body));
+});
+
+// ── Bugs found against a request ──
+//
+// Raising and editing are open to anybody who can see the request: the person who finds
+// a bug is the person testing, and a register only an admin can write in is a register
+// kept somewhere else.
+tasksController.get("/tasks/:number/bugs", async (req, res) => {
+  res.json(await BugService.listBugs(me(req), String(req.params.number), req.query as Record<string, string>));
+});
+
+tasksController.post("/tasks/:number/bugs", async (req, res) => {
+  res.status(201).json(await BugService.createBug(me(req), String(req.params.number), req.body));
+});
+
+tasksController.patch("/bugs/:id", async (req, res) => {
+  await BugService.updateBug(me(req), String(req.params.id), req.body);
+  res.json({ ok: true });
+});
+
+tasksController.delete("/bugs/:id", async (req, res) => {
+  await BugService.deleteBug(me(req), String(req.params.id));
+  res.json({ ok: true });
 });
 
 tasksController.get("/tasks/:number/thread", async (req, res) => {

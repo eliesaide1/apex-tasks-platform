@@ -36,6 +36,7 @@ import type {
   PortalRequest,
   Thread,
   RequestFile,
+  Bug,
   FollowUpRecipients,
   PortalSettings,
   ProjectTeam,
@@ -378,6 +379,13 @@ export const CreateMyRequest = (body: Body) => post<{ number: number }>("/client
 // ── Portal settings (admins) ──
 export const GetSettings = () => get<PortalSettings>("/admin/settings");
 export const UpdateSettings = (settings: Body) => patch<PortalSettings>("/admin/settings", settings);
+
+// ── Bugs on a request ──
+export const GetBugs = (number: number, query: Record<string, string> = {}) =>
+  get<{ bugs: Bug[]; open: number }>(`/tasks/${number}/bugs`, { query });
+export const CreateBug = (number: number, bug: Body) => post<{ id: string; number: number }>(`/tasks/${number}/bugs`, bug);
+export const UpdateBug = (id: string, bug: Body) => patch<Ok>(`/bugs/${id}`, bug);
+export const DeleteBug = (id: string) => del<Ok>(`/bugs/${id}`);
 
 // ── A request's correspondence. Same shape both sides; the path differs with who asks. ──
 export const GetThread = (number: number, skip = 0, limit = 20) =>

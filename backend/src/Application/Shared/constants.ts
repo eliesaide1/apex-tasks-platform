@@ -135,3 +135,55 @@ export const TIMEZONES = [
   "America/New_York",
   "UTC",
 ];
+
+// ── Bugs raised against a request ──
+//
+// A request says what somebody wants; a bug says what the thing actually did. They are
+// kept apart because they are answered by different people at different times: a bug is
+// found by whoever tested it, described in the words of what was seen, and closed by
+// whoever fixed it in the words of what was changed.
+
+export const BUG_TYPES = ["ERROR", "VALIDATION", "CALCULATION", "DISPLAY", "PERFORMANCE", "DATA", "CRASH", "OTHER"] as const;
+export type BugType = (typeof BUG_TYPES)[number];
+export const BUG_TYPE_LABELS: Record<BugType, string> = {
+  ERROR: "Error message",
+  VALIDATION: "Validation",
+  CALCULATION: "Calculation",
+  DISPLAY: "Display / layout",
+  PERFORMANCE: "Performance",
+  DATA: "Wrong data",
+  CRASH: "Crash",
+  OTHER: "Other",
+};
+
+export const BUG_SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
+export type BugSeverity = (typeof BUG_SEVERITIES)[number];
+export const BUG_SEVERITY_LABELS: Record<BugSeverity, string> = {
+  LOW: "Low",
+  MEDIUM: "Medium",
+  HIGH: "High",
+  CRITICAL: "Critical",
+};
+
+// Retesting is its own state rather than a flag on Solved: "fixed" and "confirmed fixed"
+// are different claims made by different people, and collapsing them is how a bug gets
+// closed twice and reopened by the client.
+export const BUG_STATUSES = ["OPEN", "IN_PROGRESS", "SOLVED", "RETESTING", "CLOSED", "REJECTED"] as const;
+export type BugStatus = (typeof BUG_STATUSES)[number];
+export const BUG_STATUS_LABELS: Record<BugStatus, string> = {
+  OPEN: "Open",
+  IN_PROGRESS: "Being fixed",
+  SOLVED: "Solved",
+  RETESTING: "Re-testing",
+  CLOSED: "Closed",
+  REJECTED: "Not a bug",
+};
+
+export const BUG_ENVIRONMENTS = ["DEV", "QA", "STAGING", "PRODUCTION"] as const;
+export type BugEnvironment = (typeof BUG_ENVIRONMENTS)[number];
+export const BUG_ENVIRONMENT_LABELS: Record<BugEnvironment, string> = {
+  DEV: "Development",
+  QA: "Quality assurance",
+  STAGING: "Staging",
+  PRODUCTION: "Production",
+};

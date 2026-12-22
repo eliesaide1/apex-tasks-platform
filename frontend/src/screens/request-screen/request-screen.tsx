@@ -14,6 +14,7 @@ import { useMe } from "@/hooks/useAuth";
 import { useLookups } from "@/hooks/useLookups";
 import { AP_Avatar } from "@/components/AP_Avatar";
 import { AP_Badge } from "@/components/AP_Badge";
+import { AP_Bugs } from "@/components/AP_Bugs";
 import { AP_Correspondence } from "@/components/AP_Correspondence";
 import { AP_Button } from "@/components/AP_Button";
 import { AP_Card } from "@/components/AP_Card";
@@ -226,6 +227,9 @@ function RequestView({ r, activity }: { r: RequestDetail; activity: RequestActiv
           {/* Correspondence first, discussion after: what the client has been told is the
               thing somebody picking this up needs, and it was buried in the comments. */}
           {r.client && <AP_Correspondence number={r.number} client={r.client.name} messages={r.comments} />}
+
+          {/* What the thing actually did, beside what was asked for. */}
+          <AP_Bugs number={r.number} />
 
           <AP_Card>
             <AP_CardHeader title={`Comments (${r.comments.filter((c) => c.kind === "NOTE").length})`} description="Internal discussion. The client never sees these." />

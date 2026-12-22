@@ -165,6 +165,29 @@ export type RequestFile = {
   at: string;
 };
 
+/** One bug found against a request. */
+export type Bug = {
+  id: string;
+  number: number;
+  type: string;
+  severity: string;
+  status: string;
+  environment: string;
+  dbEnvironment: string;
+  release: string | null;
+  bugPath: string | null;
+  programPath: string | null;
+  testDetails: string;
+  devDetails: string | null;
+  retestDetails: string | null;
+  devUser: { id: string; name: string } | null;
+  createdBy: { id: string; name: string } | null;
+  createdAt: string;
+  solvedAt: string | null;
+  closedAt: string | null;
+  attachments: { id: string; filename: string; size: number }[];
+};
+
 export type RequestComment = {
   id: string;
   body: string;

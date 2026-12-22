@@ -87,3 +87,41 @@ export const TIMEZONES = [
   "America/New_York",
   "UTC",
 ];
+
+// ── Bugs. Mirrors the server's list, which is the one that decides. ──
+export const BUG_TYPES = ["ERROR", "VALIDATION", "CALCULATION", "DISPLAY", "PERFORMANCE", "DATA", "CRASH", "OTHER"] as const;
+export type BugType = (typeof BUG_TYPES)[number];
+export const BUG_TYPE_LABELS: Record<BugType, string> = {
+  ERROR: "Error message",
+  VALIDATION: "Validation",
+  CALCULATION: "Calculation",
+  DISPLAY: "Display / layout",
+  PERFORMANCE: "Performance",
+  DATA: "Wrong data",
+  CRASH: "Crash",
+  OTHER: "Other",
+};
+
+export const BUG_SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
+export type BugSeverity = (typeof BUG_SEVERITIES)[number];
+export const BUG_SEVERITY_LABELS: Record<BugSeverity, string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical" };
+
+export const BUG_STATUSES = ["OPEN", "IN_PROGRESS", "SOLVED", "RETESTING", "CLOSED", "REJECTED"] as const;
+export type BugStatus = (typeof BUG_STATUSES)[number];
+export const BUG_STATUS_LABELS: Record<BugStatus, string> = {
+  OPEN: "Open",
+  IN_PROGRESS: "Being fixed",
+  SOLVED: "Solved",
+  RETESTING: "Re-testing",
+  CLOSED: "Closed",
+  REJECTED: "Not a bug",
+};
+
+export const BUG_ENVIRONMENTS = ["DEV", "QA", "STAGING", "PRODUCTION"] as const;
+export type BugEnvironment = (typeof BUG_ENVIRONMENTS)[number];
+export const BUG_ENVIRONMENT_LABELS: Record<BugEnvironment, string> = {
+  DEV: "Development",
+  QA: "Quality assurance",
+  STAGING: "Staging",
+  PRODUCTION: "Production",
+};

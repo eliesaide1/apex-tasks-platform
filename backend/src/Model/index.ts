@@ -9,6 +9,7 @@ export { Client } from "./Client";
 export { Setting } from "./Setting";
 export { Request } from "./Request";
 export { Task } from "./Task";
+export { Bug } from "./Bug";
 export { Lead } from "./Lead";
 export { Post } from "./Post";
 export { Comment } from "./Comment";

@@ -1,0 +1,295 @@
+import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Bug as BugIcon, ChevronDown, ChevronRight, Plus, Search, Trash } from "lucide-react";
+import { CreateBug, DeleteBug, GetBugs, UpdateBug } from "@/Shared/SharedService";
+import {
+  BUG_ENVIRONMENTS,
+  BUG_ENVIRONMENT_LABELS,
+  BUG_SEVERITIES,
+  BUG_SEVERITY_LABELS,
+  BUG_STATUSES,
+  BUG_STATUS_LABELS,
+  BUG_TYPES,
+  BUG_TYPE_LABELS,
+  type BugEnvironment,
+  type BugSeverity,
+  type BugStatus,
+  type BugType,
+} from "@/Shared/constants";
+import { formatShortDate } from "@/Shared/format";
+import { formValues } from "@/Shared/SharedFunctions";
+import type { Bug } from "@/Shared/Types";
+import { useApiMutation } from "@/hooks/useApiMutation";
+import { useLookups } from "@/hooks/useLookups";
+import { AP_Badge } from "./AP_Badge";
+import { AP_Button } from "./AP_Button";
+import { AP_Card } from "./AP_Card";
+import { AP_CardHeader } from "./AP_CardHeader";
+import { AP_Field } from "./AP_Field";
+import { AP_Input } from "./AP_Input";
+import { AP_Select } from "./AP_Select";
+import { AP_Textarea } from "./AP_Textarea";
+
+const SEVERITY_TONE: Record<string, "slate" | "blue" | "amber" | "red"> = {
+  LOW: "slate",
+  MEDIUM: "blue",
+  HIGH: "amber",
+  CRITICAL: "red",
+};
+const STATUS_TONE: Record<string, "slate" | "blue" | "amber" | "green" | "red"> = {
+  OPEN: "red",
+  IN_PROGRESS: "amber",
+  SOLVED: "blue",
+  RETESTING: "amber",
+  CLOSED: "green",
+  REJECTED: "slate",
+};
+
+const key = (number: number) => ["bugs", number] as const;
+
+/**
+ * What the thing actually did, kept beside what somebody asked for.
+ *
+ * A bug is not a task: it is found rather than planned, described in the words of what
+ * was seen, and answered in the words of what was changed — by two different people, at
+ * two different times. Filing it as a task loses both halves of that, which is why teams
+ * that only have tasks end up keeping bugs in a spreadsheet.
+ *
+ * Raising and editing are open to anyone who can see the request. The person who finds a
+ * bug is the person testing, and a register only an admin can write in is a register
+ * nobody writes in.
+ */
+export function AP_Bugs({ number }: { number: number }) {
+  const [filters, setFilters] = useState<{ status: string; q: string }>({ status: "", q: "" });
+  const [adding, setAdding] = useState(false);
+  const query = useQuery({
+    queryKey: [...key(number), filters],
+    queryFn: () => GetBugs(number, { ...(filters.status ? { status: filters.status } : {}), ...(filters.q ? { q: filters.q } : {}) }),
+  });
+  const create = useApiMutation((body: Record<string, unknown>) => CreateBug(number, body), {
+    invalidate: [[...key(number)]],
+    onSuccess: () => setAdding(false),
+  });
+
+  const bugs = query.data?.bugs ?? [];
+  const open = query.data?.open ?? 0;
+
+  function onCreate(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    create.mutate(formValues(form), { onSuccess: () => form.reset() });
+  }
+
+  return (
+    <AP_Card className="mb-4">
+      <AP_CardHeader
+        title={`Bugs${bugs.length ? ` (${bugs.length})` : ""}`}
+        description={open > 0 ? `${open} still open.` : bugs.length ? "All of them are closed." : "Nothing has been reported against this request."}
+      />
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
+          <AP_Input
+            value={filters.q}
+            onChange={(e) => setFilters({ ...filters, q: e.target.value })}
+            placeholder="Find in what was seen or done"
+            className="w-64 py-1.5 pl-8"
+            aria-label="Search the bugs"
+          />
+        </div>
+        <AP_Select
+          value={filters.status}
+          onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+          className="w-auto py-1.5"
+          aria-label="Filter by status"
+        >
+          <option value="">Any status</option>
+          {BUG_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {BUG_STATUS_LABELS[s as BugStatus]}
+            </option>
+          ))}
+        </AP_Select>
+        <AP_Button type="button" size="sm" variant="secondary" className="ml-auto" onClick={() => setAdding((v) => !v)}>
+          <Plus className="size-3.5" /> Report a bug
+        </AP_Button>
+      </div>
+
+      {adding && (
+        <form onSubmit={onCreate} className="border-b border-slate-100 bg-slate-50/60 px-5 py-4">
+          <Fields />
+          <div className="mt-3 flex gap-2">
+            <AP_Button type="submit" size="sm" disabled={create.isPending}>
+              {create.isPending ? "Saving…" : "Report it"}
+            </AP_Button>
+            <AP_Button type="button" size="sm" variant="secondary" onClick={() => setAdding(false)}>
+              Cancel
+            </AP_Button>
+          </div>
+        </form>
+      )}
+
+      {query.isLoading ? (
+        <p className="px-5 py-4 text-sm text-slate-400">Loading…</p>
+      ) : bugs.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-slate-500">
+          {filters.q || filters.status ? "No bug matches that." : "Nothing reported yet."}
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {bugs.map((b) => (
+            <Row key={b.id} b={b} number={number} />
+          ))}
+        </ul>
+      )}
+    </AP_Card>
+  );
+}
+
+/** One bug: a line that says enough to triage, opening to the whole record. */
+function Row({ b, number }: { b: Bug; number: number }) {
+  const [open, setOpen] = useState(false);
+  const update = useApiMutation((body: Record<string, unknown>) => UpdateBug(b.id, body), {
+    invalidate: [[...key(number)]],
+    onSuccess: () => setOpen(false),
+  });
+  const del = useApiMutation(() => DeleteBug(b.id), { invalidate: [[...key(number)]] });
+
+  return (
+    <li>
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-start gap-2 px-5 py-2.5 text-left hover:bg-slate-50">
+        {open ? <ChevronDown className="mt-0.5 size-4 shrink-0 text-slate-400" /> : <ChevronRight className="mt-0.5 size-4 shrink-0 text-slate-400" />}
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500">
+              <BugIcon className="size-3.5" /> {b.number}
+            </span>
+            <AP_Badge tone={STATUS_TONE[b.status] ?? "slate"}>{BUG_STATUS_LABELS[b.status as BugStatus] ?? b.status}</AP_Badge>
+            <AP_Badge tone={SEVERITY_TONE[b.severity] ?? "slate"}>{BUG_SEVERITY_LABELS[b.severity as BugSeverity] ?? b.severity}</AP_Badge>
+            <span className="text-xs text-slate-500">{BUG_TYPE_LABELS[b.type as BugType] ?? b.type}</span>
+            {b.devUser && <span className="text-xs text-slate-500">· {b.devUser.name}</span>}
+            <span className="text-xs text-slate-400">· {formatShortDate(b.createdAt)}</span>
+          </span>
+          {!open && <span className="mt-0.5 block truncate text-xs text-slate-600">{b.testDetails}</span>}
+        </span>
+      </button>
+      {open && (
+        <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              update.mutate(formValues(e.currentTarget));
+            }}
+          >
+            <Fields bug={b} />
+            <div className="mt-3 flex items-center gap-2">
+              <AP_Button type="submit" size="sm" disabled={update.isPending}>
+                {update.isPending ? "Saving…" : "Save"}
+              </AP_Button>
+              <span className="text-xs text-slate-400">
+                Reported by {b.createdBy?.name ?? "someone"} on {formatShortDate(b.createdAt)}
+                {b.solvedAt && ` · solved ${formatShortDate(b.solvedAt)}`}
+                {b.closedAt && ` · closed ${formatShortDate(b.closedAt)}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => confirm(`Delete bug ${b.number}?`) && del.mutate(undefined)}
+                className="ml-auto rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                aria-label={`Delete bug ${b.number}`}
+              >
+                <Trash className="size-4" />
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** The record itself. The same fields whether it is being reported or answered. */
+function Fields({ bug }: { bug?: Bug }) {
+  const { users } = useLookups();
+  return (
+    <div className="grid gap-3 sm:grid-cols-6">
+      <AP_Field label="What was done, and what happened" className="sm:col-span-6">
+        <AP_Textarea name="testDetails" rows={3} required maxLength={5000} defaultValue={bug?.testDetails ?? ""} placeholder="The steps, and what the product did instead." />
+      </AP_Field>
+
+      <AP_Field label="Type" className="sm:col-span-2">
+        <AP_Select name="type" defaultValue={bug?.type ?? "ERROR"}>
+          {BUG_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {BUG_TYPE_LABELS[t]}
+            </option>
+          ))}
+        </AP_Select>
+      </AP_Field>
+      <AP_Field label="Severity" className="sm:col-span-2">
+        <AP_Select name="severity" defaultValue={bug?.severity ?? "MEDIUM"}>
+          {BUG_SEVERITIES.map((s) => (
+            <option key={s} value={s}>
+              {BUG_SEVERITY_LABELS[s]}
+            </option>
+          ))}
+        </AP_Select>
+      </AP_Field>
+      <AP_Field label="Status" className="sm:col-span-2">
+        <AP_Select name="status" defaultValue={bug?.status ?? "OPEN"}>
+          {BUG_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {BUG_STATUS_LABELS[s]}
+            </option>
+          ))}
+        </AP_Select>
+      </AP_Field>
+
+      <AP_Field label="Found on" className="sm:col-span-2">
+        <AP_Select name="environment" defaultValue={bug?.environment ?? "QA"}>
+          {BUG_ENVIRONMENTS.map((e) => (
+            <option key={e} value={e}>
+              {BUG_ENVIRONMENT_LABELS[e as BugEnvironment]}
+            </option>
+          ))}
+        </AP_Select>
+      </AP_Field>
+      <AP_Field label="Database" className="sm:col-span-2">
+        <AP_Select name="dbEnvironment" defaultValue={bug?.dbEnvironment ?? "QA"}>
+          {BUG_ENVIRONMENTS.map((e) => (
+            <option key={e} value={e}>
+              {BUG_ENVIRONMENT_LABELS[e as BugEnvironment]}
+            </option>
+          ))}
+        </AP_Select>
+      </AP_Field>
+      <AP_Field label="Release" className="sm:col-span-2">
+        <AP_Input name="release" maxLength={120} defaultValue={bug?.release ?? ""} placeholder="e.g. 1.4.2" />
+      </AP_Field>
+
+      <AP_Field label="Where in the product" className="sm:col-span-3">
+        <AP_Input name="bugPath" maxLength={200} defaultValue={bug?.bugPath ?? ""} placeholder="e.g. Checkout → payment step" />
+      </AP_Field>
+      <AP_Field label="Where in the code" className="sm:col-span-3" hint="Filled in by whoever traced it.">
+        <AP_Input name="programPath" maxLength={200} defaultValue={bug?.programPath ?? ""} />
+      </AP_Field>
+
+      <AP_Field label="With" className="sm:col-span-2" hint="Who is fixing it.">
+        <AP_Select name="devUser" defaultValue={bug?.devUser?.id ?? ""}>
+          <option value="">— Nobody yet</option>
+          {users.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </AP_Select>
+      </AP_Field>
+      <AP_Field label="What was changed" className="sm:col-span-4">
+        <AP_Textarea name="devDetails" rows={2} maxLength={5000} defaultValue={bug?.devDetails ?? ""} placeholder="Written by whoever fixed it." />
+      </AP_Field>
+      <AP_Field label="What was checked afterwards" className="sm:col-span-6">
+        <AP_Textarea name="retestDetails" rows={2} maxLength={5000} defaultValue={bug?.retestDetails ?? ""} placeholder="Re-testing: what was tried, and whether it held." />
+      </AP_Field>
+    </div>
+  );
+}
