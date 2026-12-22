@@ -497,13 +497,29 @@ export async function thread(user: UserDoc, numberParam: string, query: { skip?:
  */
 export async function files(user: UserDoc, numberParam: string) {
   const request = await readable(user, numberParam);
+  const own = await Request.findById(request._id).select("attachments createdBy createdAt").populate("createdBy", "name").lean();
   const rows = await Comment.find({ request: request._id, kind: { $in: CORRESPONDENCE }, "attachments.0": { $exists: true } })
     .sort({ createdAt: -1 })
     .populate("author", "name")
     .lean();
 
+  // What the request arrived with sits in the same list as everything sent since: a
+  // person looking for "the file about this" does not care which of those it was.
+  const onRequest = ((own?.attachments as { _id: unknown; filename: string; size?: number; contentType?: string; uploadedAt?: Date }[]) ?? []).map((a) => ({
+    id: String(a._id),
+    messageId: "",
+    filename: a.filename,
+    size: a.size ?? 0,
+    contentType: a.contentType ?? "application/octet-stream",
+    kind: "REQUEST",
+    author: (own?.createdBy as { name?: string } | null)?.name ?? "",
+    at: a.uploadedAt ?? (own?.createdAt as Date),
+  }));
+
   return {
-    files: rows.flatMap((c) =>
+    files: [
+      ...onRequest,
+      ...rows.flatMap((c) =>
       ((c.attachments as { _id: unknown; filename: string; size?: number; contentType?: string; uploadedAt?: Date }[]) ?? []).map((a) => ({
         id: String(a._id),
         messageId: String(c._id),
@@ -514,6 +530,7 @@ export async function files(user: UserDoc, numberParam: string) {
         author: (c.author as { name?: string } | null)?.name ?? "Apex",
         at: a.uploadedAt ?? (c.createdAt as Date),
       })),
-    ),
+      ),
+    ],
   };
 }

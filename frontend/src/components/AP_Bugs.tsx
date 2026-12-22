@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bug as BugIcon, ChevronDown, ChevronRight, Plus, Search, Trash } from "lucide-react";
-import { CreateBug, DeleteBug, GetBugs, UpdateBug } from "@/Shared/SharedService";
+import { BugFileUrl, CreateBug, DeleteBug, GetBugs, UpdateBug, UploadBugFile } from "@/Shared/SharedService";
 import {
   BUG_ENVIRONMENTS,
   BUG_ENVIRONMENT_LABELS,
@@ -26,6 +26,8 @@ import { AP_Button } from "./AP_Button";
 import { AP_Card } from "./AP_Card";
 import { AP_CardHeader } from "./AP_CardHeader";
 import { AP_Field } from "./AP_Field";
+import { AP_FilePicker } from "./AP_FilePicker";
+import { AP_MessageFiles } from "./AP_MessageFiles";
 import { AP_Input } from "./AP_Input";
 import { AP_Select } from "./AP_Select";
 import { AP_Textarea } from "./AP_Textarea";
@@ -62,13 +64,24 @@ const key = (number: number) => ["bugs", number] as const;
 export function AP_Bugs({ number }: { number: number }) {
   const [filters, setFilters] = useState<{ status: string; q: string }>({ status: "", q: "" });
   const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
   const query = useQuery({
     queryKey: [...key(number), filters],
     queryFn: () => GetBugs(number, { ...(filters.status ? { status: filters.status } : {}), ...(filters.q ? { q: filters.q } : {}) }),
   });
   const create = useApiMutation((body: Record<string, unknown>) => CreateBug(number, body), {
     invalidate: [[...key(number)]],
-    onSuccess: () => setAdding(false),
+    // Uploaded after the bug exists: a screenshot needs something to hang off.
+    onSuccess: async (res) => {
+      if (picked.length) {
+        setUploading(true);
+        for (const file of picked) await UploadBugFile(res.id, file).catch(() => {});
+        setUploading(false);
+      }
+      setPicked([]);
+      setAdding(false);
+    },
   });
 
   const bugs = query.data?.bugs ?? [];
@@ -119,9 +132,12 @@ export function AP_Bugs({ number }: { number: number }) {
       {adding && (
         <form onSubmit={onCreate} className="border-b border-slate-100 bg-slate-50/60 px-5 py-4">
           <Fields />
+          <div className="mt-3">
+            <AP_FilePicker files={picked} onChange={setPicked} label="Attach a screenshot" />
+          </div>
           <div className="mt-3 flex gap-2">
-            <AP_Button type="submit" size="sm" disabled={create.isPending}>
-              {create.isPending ? "Saving…" : "Report it"}
+            <AP_Button type="submit" size="sm" disabled={create.isPending || uploading}>
+              {uploading ? "Attaching…" : create.isPending ? "Saving…" : "Report it"}
             </AP_Button>
             <AP_Button type="button" size="sm" variant="secondary" onClick={() => setAdding(false)}>
               Cancel
@@ -150,9 +166,19 @@ export function AP_Bugs({ number }: { number: number }) {
 /** One bug: a line that says enough to triage, opening to the whole record. */
 function Row({ b, number }: { b: Bug; number: number }) {
   const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
   const update = useApiMutation((body: Record<string, unknown>) => UpdateBug(b.id, body), {
     invalidate: [[...key(number)]],
-    onSuccess: () => setOpen(false),
+    onSuccess: async () => {
+      if (picked.length) {
+        setUploading(true);
+        for (const file of picked) await UploadBugFile(b.id, file).catch(() => {});
+        setUploading(false);
+        setPicked([]);
+      }
+      setOpen(false);
+    },
   });
   const del = useApiMutation(() => DeleteBug(b.id), { invalidate: [[...key(number)]] });
 
@@ -170,6 +196,7 @@ function Row({ b, number }: { b: Bug; number: number }) {
             <span className="text-xs text-slate-500">{BUG_TYPE_LABELS[b.type as BugType] ?? b.type}</span>
             {b.devUser && <span className="text-xs text-slate-500">· {b.devUser.name}</span>}
             <span className="text-xs text-slate-400">· {formatShortDate(b.createdAt)}</span>
+            {b.attachments.length > 0 && <span className="text-xs text-slate-500">· {b.attachments.length} file{b.attachments.length === 1 ? "" : "s"}</span>}
           </span>
           {!open && <span className="mt-0.5 block truncate text-xs text-slate-600">{b.testDetails}</span>}
         </span>
@@ -183,9 +210,15 @@ function Row({ b, number }: { b: Bug; number: number }) {
             }}
           >
             <Fields bug={b} />
+            <div className="mt-3">
+              <AP_MessageFiles files={b.attachments} urlFor={(fileId) => BugFileUrl(b.id, fileId)} />
+            </div>
+            <div className="mt-3">
+              <AP_FilePicker files={picked} onChange={setPicked} label="Attach a screenshot" />
+            </div>
             <div className="mt-3 flex items-center gap-2">
-              <AP_Button type="submit" size="sm" disabled={update.isPending}>
-                {update.isPending ? "Saving…" : "Save"}
+              <AP_Button type="submit" size="sm" disabled={update.isPending || uploading}>
+                {uploading ? "Attaching…" : update.isPending ? "Saving…" : "Save"}
               </AP_Button>
               <span className="text-xs text-slate-400">
                 Reported by {b.createdBy?.name ?? "someone"} on {formatShortDate(b.createdAt)}

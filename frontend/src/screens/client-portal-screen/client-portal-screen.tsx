@@ -10,6 +10,7 @@ import {
   GetMyRequests,
   SendFollowUp,
   UploadClientMessageFile,
+  UploadClientRequestFile,
 } from "@/Shared/SharedService";
 import type { MessageKind, PortalRequest } from "@/Shared/Types";
 import { formatShortDate } from "@/Shared/format";
@@ -23,6 +24,7 @@ import { AP_Checkbox } from "@/components/AP_Checkbox";
 import { AP_EmptyState } from "@/components/AP_EmptyState";
 import { AP_Field } from "@/components/AP_Field";
 import { AP_Input } from "@/components/AP_Input";
+import { AP_FilePicker } from "@/components/AP_FilePicker";
 import { AP_RichText } from "@/components/AP_RichText";
 import { AP_Thread } from "@/components/AP_Thread";
 import { AP_Modal } from "@/components/AP_Modal";
@@ -289,9 +291,19 @@ function FollowUpForm({ number, hasHistory }: { number: number; hasHistory: bool
 function NewRequest() {
   const [open, setOpen] = useState(false);
   const [raised, setRaised] = useState<number | null>(null);
+  const [picked, setPicked] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
   const create = useApiMutation((body: Record<string, unknown>) => CreateMyRequest(body), {
     invalidate: [["client", "requests"]],
-    onSuccess: (res) => {
+    // The brief goes up once the request exists — most requests are mostly their
+    // attachment, and asking for one afterwards means it arrives by email instead.
+    onSuccess: async (res) => {
+      if (picked.length) {
+        setUploading(true);
+        for (const file of picked) await UploadClientRequestFile(res.number, file).catch(() => {});
+        setUploading(false);
+        setPicked([]);
+      }
       setRaised(res.number);
       setOpen(false);
     },
@@ -339,10 +351,13 @@ function NewRequest() {
               <option value="HIGH">Soon, please</option>
             </AP_Select>
           </AP_Field>
+          <div>
+            <AP_FilePicker files={picked} onChange={setPicked} label="Attach a file" />
+          </div>
           <p className="text-xs text-slate-500">Apex reviews every request before work starts. You will see it below either way.</p>
           <div className="flex gap-2">
-            <AP_Button type="submit" disabled={create.isPending}>
-              {create.isPending ? "Sending…" : "Send request"}
+            <AP_Button type="submit" disabled={create.isPending || uploading}>
+              {uploading ? "Attaching…" : create.isPending ? "Sending…" : "Send request"}
             </AP_Button>
             <AP_Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               Cancel

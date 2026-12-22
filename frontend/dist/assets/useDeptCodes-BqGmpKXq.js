@@ -1,0 +1,1 @@
+import{a0 as r}from"./index-BQ0RV-1n.js";function a(){const{projects:c}=r(),s=e=>e?c.filter(o=>o.department===e&&!o.archived).map(o=>o.code):[];return{codesOf:s,labelOf:(e,o)=>{const t=s(o);return t.length?`${e} (${t.join(", ")})`:e}}}export{a as u};

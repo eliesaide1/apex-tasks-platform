@@ -8,6 +8,7 @@ import * as AttachmentService from "../Application/Tasks/AttachmentService";
 import * as PhaseService from "../Application/Tasks/PhaseService";
 import * as ApprovalService from "../Application/Tasks/ApprovalService";
 import * as BugService from "../Application/Tasks/BugService";
+import * as BugAttachments from "../Application/Tasks/BugAttachmentService";
 import * as PortalService from "../Application/Clients/PortalService";
 import * as MessageAttachments from "../Application/Clients/MessageAttachmentService";
 import { getProjectTeam } from "../Application/Tasks/ProjectTeam";
@@ -100,6 +101,36 @@ tasksController.patch("/bugs/:id", async (req, res) => {
 
 tasksController.delete("/bugs/:id", async (req, res) => {
   await BugService.deleteBug(me(req), String(req.params.id));
+  res.json({ ok: true });
+});
+
+// Files on a bug — usually the screenshot of what it said.
+tasksController.post("/bugs/:id/attachments/presign", async (req, res) => {
+  res.json(await BugAttachments.presignBug(me(req), String(req.params.id), req.body));
+});
+tasksController.post("/bugs/:id/attachments", async (req, res) => {
+  res.status(201).json(await BugAttachments.confirmBug(me(req), String(req.params.id), req.body));
+});
+tasksController.get("/bugs/:id/attachments/:fileId", async (req, res) => {
+  res.redirect(await BugAttachments.bugFileUrl(me(req), String(req.params.id), String(req.params.fileId)));
+});
+tasksController.delete("/bugs/:id/attachments/:fileId", async (req, res) => {
+  await BugAttachments.removeBugFile(me(req), String(req.params.id), String(req.params.fileId));
+  res.json({ ok: true });
+});
+
+// Files on the request itself — what it arrived with.
+tasksController.post("/tasks/:number/attachments/presign", async (req, res) => {
+  res.json(await BugAttachments.presignRequest(me(req), String(req.params.number), req.body));
+});
+tasksController.post("/tasks/:number/attachments", async (req, res) => {
+  res.status(201).json(await BugAttachments.confirmRequest(me(req), String(req.params.number), req.body));
+});
+tasksController.get("/tasks/:number/attachments/:fileId", async (req, res) => {
+  res.redirect(await BugAttachments.requestFileUrl(me(req), String(req.params.number), String(req.params.fileId)));
+});
+tasksController.delete("/tasks/:number/attachments/:fileId", async (req, res) => {
+  await BugAttachments.removeRequestFile(me(req), String(req.params.number), String(req.params.fileId));
   res.json({ ok: true });
 });
 

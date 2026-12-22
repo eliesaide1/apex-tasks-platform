@@ -380,6 +380,19 @@ export const CreateMyRequest = (body: Body) => post<{ number: number }>("/client
 export const GetSettings = () => get<PortalSettings>("/admin/settings");
 export const UpdateSettings = (settings: Body) => patch<PortalSettings>("/admin/settings", settings);
 
+// ── Files on a bug, and on a request itself ──
+export const UploadBugFile = (bugId: string, file: File, onProgress?: (fraction: number) => void) =>
+  uploadTo(`/bugs/${bugId}`, file, onProgress);
+export const BugFileUrl = (bugId: string, fileId: string) => apiUrl(`/bugs/${bugId}/attachments/${fileId}`);
+export const DeleteBugFile = (bugId: string, fileId: string) => del<Ok>(`/bugs/${bugId}/attachments/${fileId}`);
+
+export const UploadRequestFile = (number: number, file: File, onProgress?: (fraction: number) => void) =>
+  uploadTo(`/tasks/${number}`, file, onProgress);
+export const RequestFileUrl = (number: number, fileId: string) => apiUrl(`/tasks/${number}/attachments/${fileId}`);
+export const UploadClientRequestFile = (number: number, file: File, onProgress?: (fraction: number) => void) =>
+  uploadTo(`/client/requests/${number}`, file, onProgress);
+export const ClientRequestFileUrl = (number: number, fileId: string) => apiUrl(`/client/requests/${number}/attachments/${fileId}`);
+
 // ── Bugs on a request ──
 export const GetBugs = (number: number, query: Record<string, string> = {}) =>
   get<{ bugs: Bug[]; open: number }>(`/tasks/${number}/bugs`, { query });

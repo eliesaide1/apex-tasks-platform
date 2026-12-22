@@ -1,4 +1,5 @@
 import { Schema } from "mongoose";
+import { attachmentSchema } from "./attachment";
 import { baseOptions, defineModel } from "./base";
 
 const { ObjectId } = Schema.Types;
@@ -63,6 +64,9 @@ const requestSchema = new Schema(
     // predate clients existing and a required field would have made every one of them
     // unsaveable; the form asks for it, and raising a new request without one is refused.
     client: { type: ObjectId, ref: "Client", default: null, index: true },
+    // What the request arrived with — the brief, the mock-up, the screenshot of what is
+    // wrong — as opposed to what was said about it afterwards, which hangs off messages.
+    attachments: { type: [attachmentSchema], default: [] },
     createdBy: { type: ObjectId, ref: "User", default: null },
     owner: { type: ObjectId, ref: "User", default: null },
     // A new request waits for approval before it becomes real work. Gabriel's open

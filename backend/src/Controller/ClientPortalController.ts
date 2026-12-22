@@ -5,6 +5,7 @@
 import { Router } from "express";
 import * as PortalService from "../Application/Clients/PortalService";
 import * as MessageAttachments from "../Application/Clients/MessageAttachmentService";
+import * as RequestAttachments from "../Application/Tasks/BugAttachmentService";
 import { me } from "./Middleware/auth";
 
 export const clientPortalController = Router();
@@ -48,4 +49,18 @@ clientPortalController.post("/client/messages/:id/attachments", async (req, res)
 
 clientPortalController.get("/client/messages/:id/attachments/:fileId", async (req, res) => {
   res.redirect(await MessageAttachments.downloadUrl(me(req), String(req.params.id), String(req.params.fileId)));
+});
+
+// What a request arrived with. A client attaches to their own when raising one, and can
+// open anything already on it.
+clientPortalController.post("/client/requests/:number/attachments/presign", async (req, res) => {
+  res.json(await RequestAttachments.presignRequest(me(req), String(req.params.number), req.body));
+});
+
+clientPortalController.post("/client/requests/:number/attachments", async (req, res) => {
+  res.status(201).json(await RequestAttachments.confirmRequest(me(req), String(req.params.number), req.body));
+});
+
+clientPortalController.get("/client/requests/:number/attachments/:fileId", async (req, res) => {
+  res.redirect(await RequestAttachments.requestFileUrl(me(req), String(req.params.number), String(req.params.fileId)));
 });
