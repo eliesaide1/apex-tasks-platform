@@ -191,25 +191,44 @@ export async function recipientsFor(requestId: unknown): Promise<{ to: Addressee
   const holders = assigneeIds.length ? await User.find({ _id: { $in: assigneeIds }, active: true }).select("name email").lean() : [];
   const person = (u: { _id: unknown; name: string; email: string }) => ({ id: String(u._id), name: u.name, email: u.email });
 
-  const to = holders.filter((u) => u.email).map(person);
-  const addressed = new Set(to.map((p) => p.id));
-  const cc = approvers.filter((u) => u.email && !addressed.has(String(u._id))).map(person);
+  // Where an admin has named somebody wins, and the automatic placement fills in around
+  // it. Doing it the other way round meant putting the CEO on To in Settings changed
+  // nothing: he was already on Cc as an approver by the time that list was read, so the
+  // instruction was silently dropped — the one outcome a settings screen must never have.
+  const named = new Set<string>();
+  const line = (list: string[]): Addressee[] =>
+    list
+      .map((email) => email.toLowerCase())
+      .filter((email) => !named.has(email) && named.add(email))
+      .map((email) => ({ id: `set:${email}`, name: "", email }));
 
-  // A configured address already on the message as somebody's account is left alone: the
-  // same mailbox listed twice is one copy and two lines of confusion.
-  const bcc: Addressee[] = [];
-  const already = new Set([...to, ...cc].map((p) => p.email.toLowerCase()));
-  const addTo = (line: Addressee[], list: string[]) => {
-    for (const email of list) {
-      const key = email.toLowerCase();
-      if (already.has(key)) continue;
-      already.add(key);
-      line.push({ id: `set:${email}`, name: "", email });
+  const to = line(settings.clientFollowUpTo);
+  const cc = line(settings.clientFollowUpCc);
+  const bcc = line(settings.clientFollowUpBcc);
+
+  // Whoever is holding the work is addressed, and the approvers are copied — unless an
+  // admin has already placed them somewhere, in which case that is where they stay.
+  const add = (dest: Addressee[], people: { _id: unknown; name: string; email: string }[]) => {
+    for (const u of people) {
+      const email = (u.email ?? "").toLowerCase();
+      if (!email || named.has(email)) continue;
+      named.add(email);
+      dest.push({ ...person(u), email: u.email });
     }
   };
-  addTo(to, settings.clientFollowUpTo);
-  addTo(cc, settings.clientFollowUpCc);
-  addTo(bcc, settings.clientFollowUpBcc);
+  add(to, holders);
+  add(cc, approvers);
+
+  // An address configured by hand gets its name back if it turns out to be somebody's
+  // account, so the client sees "Gabriel Sabbagh <…>" rather than a bare address.
+  const byEmail = new Map([...holders, ...approvers].map((u) => [u.email?.toLowerCase(), u]));
+  for (const entry of [...to, ...cc, ...bcc]) {
+    const match = byEmail.get(entry.email.toLowerCase());
+    if (match && !entry.name) {
+      entry.id = String(match._id);
+      entry.name = match.name;
+    }
+  }
   return { to, cc, bcc };
 }
 
