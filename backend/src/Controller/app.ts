@@ -13,6 +13,7 @@ import { coreController } from "./CoreController";
 import { tasksController } from "./TasksController";
 import { clientsController } from "./ClientsController";
 import { clientPortalController } from "./ClientPortalController";
+import { settingsController } from "./SettingsController";
 import { peopleController } from "./PeopleController";
 import { scheduleController } from "./ScheduleController";
 import { reportsController } from "./ReportsController";
@@ -60,7 +61,7 @@ export function createApp() {
   // feature controller so a route added later is refused by default rather than by
   // somebody remembering to refuse it.
   app.use("/api", clientPortalController, confineClients);
-  app.use("/api", coreController, tasksController, clientsController, peopleController, scheduleController, reportsController, salesController, marketingController);
+  app.use("/api", coreController, tasksController, clientsController, settingsController, peopleController, scheduleController, reportsController, salesController, marketingController);
   app.use("/api", apiNotFound);
 
   // Production: serve the built React app from the same origin.

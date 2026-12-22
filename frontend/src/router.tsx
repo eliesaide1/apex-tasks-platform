@@ -83,6 +83,7 @@ export const router = createBrowserRouter([
               { path: "admin/users/new", lazy: screen(() => import("@/screens/admin-user-new-screen/admin-user-new-screen")) },
               { path: "admin/users/:id", lazy: screen(() => import("@/screens/admin-user-screen/admin-user-screen")) },
               { path: "admin/activity", lazy: screen(() => import("@/screens/activity-screen/activity-screen")) },
+              { path: "admin/settings", lazy: screen(() => import("@/screens/settings-screen/settings-screen")) },
             ],
           },
 

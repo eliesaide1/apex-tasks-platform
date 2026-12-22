@@ -35,6 +35,7 @@ import type {
   ClientRow,
   PortalRequest,
   FollowUpRecipients,
+  PortalSettings,
   ProjectTeam,
   RequestResponse,
   ScheduleData,
@@ -354,6 +355,10 @@ export const DeleteClient = (id: string) => del<Ok>(`/clients/${id}`);
 // ── The client's own portal. The only endpoints a client account may call. ──
 export const GetMyRequests = async () => (await get<{ requests: PortalRequest[] }>("/client/requests")).requests;
 export const CreateMyRequest = (body: Body) => post<{ number: number }>("/client/requests", body);
+// ── Portal settings (admins) ──
+export const GetSettings = () => get<PortalSettings>("/admin/settings");
+export const UpdateSettings = (settings: Body) => patch<PortalSettings>("/admin/settings", settings);
+
 export const GetFollowUpRecipients = (number: number) => get<FollowUpRecipients>(`/client/requests/${number}/recipients`);
 export const SendFollowUp = (number: number, message: string) =>
   post<{ ok: true; sentTo: number }>(`/client/requests/${number}/follow-up`, { message });

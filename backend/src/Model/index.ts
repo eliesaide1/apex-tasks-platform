@@ -6,6 +6,7 @@ export { Availability } from "./Availability";
 export { Meeting } from "./Meeting";
 export { Project } from "./Project";
 export { Client } from "./Client";
+export { Setting } from "./Setting";
 export { Request } from "./Request";
 export { Task } from "./Task";
 export { Lead } from "./Lead";

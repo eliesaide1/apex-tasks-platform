@@ -135,7 +135,12 @@ function Addressed({ number }: { number: number }) {
   if (q.isLoading) return <p className="text-xs text-slate-400">Checking who this reaches…</p>;
   if (q.error || !q.data) return null;
   const line = (list: { name: string; email: string }[]) =>
-    list.length === 0 ? <span className="text-slate-400">Nobody</span> : list.map((p) => `${p.name} <${p.email}>`).join(", ");
+    list.length === 0 ? (
+      <span className="text-slate-400">Nobody</span>
+    ) : (
+      // A standing copy is a mailbox with no person behind it, so there is no name to show.
+      list.map((p) => (p.name ? `${p.name} <${p.email}>` : p.email)).join(", ")
+    );
   const Row = ({ label, children }: { label: string; children: ReactNode }) => (
     <div className="flex gap-2">
       <span className="w-10 shrink-0 font-semibold text-slate-500">{label}</span>
