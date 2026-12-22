@@ -6,11 +6,13 @@
 // names, no internal comments, no other client's work. What they get is their own
 // requests, how far along each one is, and a way to ask about it.
 import { z } from "zod";
-import { Comment, Request, Task, User, type UserDoc } from "../../Model";
+import { Client, Comment, Project, Request, Task, User, nextRequestNumber, type UserDoc } from "../../Model";
 import { badRequest, forbidden, notFound } from "../Common/errors";
 import { parse } from "../Common/validation";
 import { logActivity, notify } from "../Common/activity";
-import { mailClientFollowUp } from "../Common/mail";
+import { mailClientFollowUp, mailRequestRaised } from "../Common/mail";
+import { approversFor } from "../Tasks/ApprovalService";
+import { getProjectTeam } from "../Tasks/ProjectTeam";
 
 /** The client this account belongs to, or a refusal that says what is wrong. */
 function clientOf(user: UserDoc) {
@@ -24,7 +26,11 @@ function clientOf(user: UserDoc) {
  * is it?" wants this sentence, not a task list — and a task list is exactly the thing
  * that would leak who is doing what and how long we said it would take.
  */
-function stageOf(r: { status: string; phases?: { acceptance?: { status?: string }; analysis?: { status?: string }; development?: { status?: string } } }) {
+function stageOf(r: { status: string; approval?: { status?: string }; phases?: { acceptance?: { status?: string }; analysis?: { status?: string }; development?: { status?: string } } }) {
+  // Their own request, not yet accepted. Said plainly rather than shown as "Received",
+  // which would imply the work had started when it has not been agreed to yet.
+  if (r.approval?.status === "PENDING") return "Awaiting review";
+  if (r.approval?.status === "REJECTED") return "Declined";
   if (r.status === "CANCELLED") return "Cancelled";
   if (r.status === "DONE") return "Delivered";
   const p = r.phases ?? {};
@@ -38,9 +44,16 @@ function stageOf(r: { status: string; phases?: { acceptance?: { status?: string 
 
 export async function listMyRequests(user: UserDoc) {
   const client = clientOf(user);
-  // Requests still waiting for approval are not work yet and are not shown: a client
-  // should not be told about something that may never be accepted.
-  const requests = await Request.find({ client, "approval.status": "APPROVED" }).sort({ number: -1 }).lean();
+  // Approved work, plus anything this person raised themselves. A request raised
+  // internally and not yet accepted stays hidden — telling a client about something that
+  // may never be agreed to is worse than silence — but hiding somebody's own submission
+  // from them would make the portal look like it had swallowed it.
+  const requests = await Request.find({
+    client,
+    $or: [{ "approval.status": "APPROVED" }, { createdBy: user._id }],
+  })
+    .sort({ number: -1 })
+    .lean();
   const ids = requests.map((r) => r._id);
   const [counts, followUps] = await Promise.all([
     Task.aggregate<{ _id: unknown; total: number; done: number }>([
@@ -65,6 +78,7 @@ export async function listMyRequests(user: UserDoc) {
         title: r.title,
         description: r.description ?? null,
         stage: stageOf(r as never),
+        approval: r.approval?.status ?? "APPROVED",
         status: r.status,
         priority: r.priority,
         dueDate: r.dueDate ?? null,
@@ -77,6 +91,65 @@ export async function listMyRequests(user: UserDoc) {
       };
     }),
   };
+}
+
+const newRequestSchema = z.object({
+  title: z.string().trim().min(1, "Give the request a title.").max(200),
+  description: z.string().trim().max(5000).optional().default(""),
+  // No "Urgent": urgency against everything else Apex is carrying is not a judgement a
+  // client can make from outside, and the approver sets the real priority when accepting.
+  priority: z.enum(["LOW", "MEDIUM", "HIGH"]).default("MEDIUM"),
+});
+
+/**
+ * A request raised by the client themselves. It always waits for approval — it is the one
+ * kind of request nobody inside Apex has agreed to yet — so the approvers are told the
+ * same way they are told about any other pending request.
+ *
+ * It needs a project, which the client has no way to choose: which team does the work is
+ * an internal question. It lands in the client's configured project, or the first one
+ * there is, and the approver re-files it while deciding.
+ */
+export async function createRequest(user: UserDoc, input: unknown) {
+  const clientId = clientOf(user);
+  const body = parse(newRequestSchema, input);
+
+  const client = await Client.findById(clientId).select("name defaultProject").lean();
+  const project =
+    (client?.defaultProject && (await Project.exists({ _id: client.defaultProject, archived: false })) ? String(client.defaultProject) : null) ??
+    String((await Project.findOne({ archived: false }).sort({ order: 1, code: 1 }).select("_id").lean())?._id ?? "");
+  if (!project) throw badRequest("Apex has no project set up to receive this yet.");
+
+  const team = await getProjectTeam(project);
+  const number = await nextRequestNumber();
+  const request = await Request.create({
+    number,
+    project,
+    client: clientId,
+    title: body.title,
+    description: body.description || null,
+    type: "SUPPORT",
+    priority: body.priority,
+    owner: team.lead?.id ?? null,
+    createdBy: user._id,
+    approval: { status: "PENDING", auto: false, bypassed: false },
+  });
+
+  const link = `/tasks/${number}`;
+  const approvers = await approversFor(user.id);
+  for (const a of approvers) {
+    await notify({ user: a._id, actor: user.id, title: `Approve request #${number}?`, body: `${client?.name ?? "A client"} raised it`, link });
+  }
+  await logActivity({
+    actor: user.id,
+    entity: "Request",
+    entityId: number,
+    action: "created",
+    summary: `raised request #${number} "${request.title}" from the client portal — waiting for approval`,
+    link,
+  });
+  await mailRequestRaised({ request, author: user, approvers, taskCount: 0 });
+  return { number };
 }
 
 const followUpSchema = z.object({

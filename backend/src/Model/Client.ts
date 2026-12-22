@@ -1,6 +1,8 @@
 import { Schema } from "mongoose";
 import { baseOptions, defineModel } from "./base";
 
+const { ObjectId } = Schema.Types;
+
 // Who the work is for. Every request belongs to exactly one, which is what lets anybody
 // answer "whose is this?" from the task tree without opening the request.
 //
@@ -18,6 +20,10 @@ const clientSchema = new Schema(
     // taking the name out of the dropdowns, which is why there is no delete once a
     // request points at one.
     archived: { type: Boolean, default: false },
+    // Where a request raised by this client in their portal lands. They cannot be asked
+    // which team should do it — that is an internal question and they have no way to
+    // answer it — so it starts somewhere sensible and the approver re-files it if needed.
+    defaultProject: { type: ObjectId, ref: "Project", default: null },
   },
   baseOptions(),
 );

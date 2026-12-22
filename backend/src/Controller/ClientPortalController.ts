@@ -12,6 +12,10 @@ clientPortalController.get("/client/requests", async (req, res) => {
   res.json(await PortalService.listMyRequests(me(req)));
 });
 
+clientPortalController.post("/client/requests", async (req, res) => {
+  res.status(201).json(await PortalService.createRequest(me(req), req.body));
+});
+
 clientPortalController.post("/client/requests/:number/follow-up", async (req, res) => {
   res.status(201).json(await PortalService.sendFollowUp(me(req), String(req.params.number), req.body));
 });

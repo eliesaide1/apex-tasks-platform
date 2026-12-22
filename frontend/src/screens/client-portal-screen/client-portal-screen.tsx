@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Send } from "lucide-react";
-import { GetMyRequests, SendFollowUp } from "@/Shared/SharedService";
+import { Plus, Send } from "lucide-react";
+import { CreateMyRequest, GetMyRequests, SendFollowUp } from "@/Shared/SharedService";
 import type { PortalRequest } from "@/Shared/Types";
 import { formatShortDate } from "@/Shared/format";
 import { useApiMutation } from "@/hooks/useApiMutation";
@@ -13,6 +13,9 @@ import { AP_Card } from "@/components/AP_Card";
 import { AP_EmptyState } from "@/components/AP_EmptyState";
 import { AP_PageHeader } from "@/components/AP_PageHeader";
 import { AP_QueryState } from "@/components/AP_QueryState";
+import { AP_Field } from "@/components/AP_Field";
+import { AP_Input } from "@/components/AP_Input";
+import { AP_Select } from "@/components/AP_Select";
 import { AP_Textarea } from "@/components/AP_Textarea";
 
 const TONE: Record<string, "slate" | "blue" | "amber" | "green"> = {
@@ -22,6 +25,8 @@ const TONE: Record<string, "slate" | "blue" | "amber" | "green"> = {
   "In review": "amber",
   Delivered: "green",
   Cancelled: "slate",
+  "Awaiting review": "amber",
+  Declined: "slate",
 };
 
 export default function ClientPortalScreen() {
@@ -36,8 +41,9 @@ export default function ClientPortalScreen() {
     <div className="max-w-3xl">
       <AP_PageHeader
         title="My requests"
-        description={`Everything ${user.name.split(" ")[0]} has open with Apex, and how far along it is. Use Follow up to ask about one — it reaches the people working on it.`}
+        description={`Everything ${user.name.split(" ")[0]} has open with Apex, and how far along it is. Raise a new one, or use Follow up to ask about one you already have.`}
       />
+      <NewRequest />
       <AP_QueryState isLoading={q.isLoading} error={q.error}>
         {requests.length === 0 ? (
           <AP_EmptyState title="Nothing open yet" description="Requests raised with Apex on your behalf will appear here." />
@@ -58,6 +64,68 @@ export default function ClientPortalScreen() {
         )}
       </AP_QueryState>
     </div>
+  );
+}
+
+/** Raising a request from the client's side. It waits for Apex to accept it. */
+function NewRequest() {
+  const [open, setOpen] = useState(false);
+  const [raised, setRaised] = useState<number | null>(null);
+  const create = useApiMutation((body: Record<string, unknown>) => CreateMyRequest(body), {
+    invalidate: [["client", "requests"]],
+    onSuccess: (res) => {
+      setRaised(res.number);
+      setOpen(false);
+    },
+  });
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    create.mutate({
+      title: String(fd.get("title") ?? "").trim(),
+      description: String(fd.get("description") ?? "").trim(),
+      priority: String(fd.get("priority") ?? "MEDIUM"),
+    });
+  }
+
+  return (
+    <AP_Card className="mb-6">
+      <button type="button" onClick={() => { setOpen((v) => !v); setRaised(null); }} className="flex w-full items-center gap-2 px-5 py-3.5 text-sm font-semibold text-brand-700">
+        <Plus className="size-4" /> New request
+      </button>
+      {raised !== null && !open && (
+        <p className="border-t border-slate-100 px-5 py-3 text-sm text-emerald-700">
+          Sent — it is #{raised}, and Apex has been notified. It appears below as <strong>Awaiting review</strong> until they accept it.
+        </p>
+      )}
+      {open && (
+        <form onSubmit={submit} className="space-y-4 border-t border-slate-100 px-5 py-4">
+          <AP_Field label="What do you need?">
+            <AP_Input name="title" required maxLength={200} placeholder="e.g. Add online booking to the website" />
+          </AP_Field>
+          <AP_Field label="Anything that would help" hint="Context, links, what it is for, when you need it.">
+            <AP_Textarea name="description" rows={4} maxLength={5000} />
+          </AP_Field>
+          <AP_Field label="How urgent is it for you?" className="sm:max-w-56">
+            <AP_Select name="priority" defaultValue="MEDIUM">
+              <option value="LOW">Whenever suits</option>
+              <option value="MEDIUM">Normal</option>
+              <option value="HIGH">Soon, please</option>
+            </AP_Select>
+          </AP_Field>
+          <p className="text-xs text-slate-500">Apex reviews every request before work starts. You will see it below either way.</p>
+          <div className="flex gap-2">
+            <AP_Button type="submit" disabled={create.isPending}>
+              {create.isPending ? "Sending…" : "Send request"}
+            </AP_Button>
+            <AP_Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </AP_Button>
+          </div>
+        </form>
+      )}
+    </AP_Card>
   );
 }
 
@@ -125,7 +193,9 @@ function RequestCard({ r }: { r: PortalRequest }) {
       )}
 
       <div className="mt-4">
-        {open ? (
+        {r.approval === "PENDING" ? (
+          <p className="text-xs text-slate-500">Apex has this and will come back to you. You can follow up once it is accepted.</p>
+        ) : open ? (
           <form onSubmit={submit}>
             <AP_Textarea name="message" rows={3} required maxLength={5000} placeholder="What would you like to ask about this request?" autoFocus />
             <p className="mt-1 text-xs text-slate-500">Goes to the Apex team working on this, by email and in the portal.</p>

@@ -352,6 +352,7 @@ export const DeleteClient = (id: string) => del<Ok>(`/clients/${id}`);
 
 // ── The client's own portal. The only endpoints a client account may call. ──
 export const GetMyRequests = async () => (await get<{ requests: PortalRequest[] }>("/client/requests")).requests;
+export const CreateMyRequest = (body: Body) => post<{ number: number }>("/client/requests", body);
 export const SendFollowUp = (number: number, message: string) =>
   post<{ ok: true; sentTo: number }>(`/client/requests/${number}/follow-up`, { message });
 

@@ -31,6 +31,8 @@ export type PortalRequest = {
   title: string;
   description: string | null;
   stage: string;
+  /** PENDING while Apex has not accepted it yet; APPROVED once it is real work. */
+  approval: string;
   status: string;
   priority: string;
   dueDate: string | null;
@@ -264,6 +266,8 @@ export type ProjectTeam = { lead: TeamPerson | null; department: { id: string; n
 export type ClientRow = {
   id: string;
   name: string;
+  /** Where a request raised in this client's portal lands. */
+  defaultProject?: string | null;
   color: string;
   description: string | null;
   archived: boolean;

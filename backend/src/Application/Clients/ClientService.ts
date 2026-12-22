@@ -3,10 +3,10 @@
 // that shows a request shows whose it is, so the names reach everybody through
 // `getLookups`, which is a different thing from being allowed to edit them.
 import { z } from "zod";
-import { Client, Request, type UserDoc } from "../../Model";
+import { Client, Project, Request, type UserDoc } from "../../Model";
 import { isId } from "../../Infrastructure/Database/database";
 import { HttpError, badRequest, notFound } from "../Common/errors";
-import { parse, zText } from "../Common/validation";
+import { parse, zRef, zText } from "../Common/validation";
 import { logActivity } from "../Common/activity";
 
 const clientInput = z.object({
@@ -14,10 +14,12 @@ const clientInput = z.object({
   description: zText(1000),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a color.").default("#0b1e2c"),
   archived: z.coerce.boolean().default(false),
+  defaultProject: zRef,
 });
 
 /** Names are how people recognise a client, so two the same would make the list useless. */
 async function validate(body: z.infer<typeof clientInput>, exceptId?: string) {
+  if (body.defaultProject && !(await Project.exists({ _id: body.defaultProject }))) throw badRequest("Choose a valid project.");
   const taken = await Client.findOne({ name: body.name }).collation({ locale: "en", strength: 2 }).select("_id");
   if (taken && String(taken._id) !== exceptId) throw new HttpError(409, `${body.name} is already a client.`);
 }
@@ -44,6 +46,7 @@ export async function listClients() {
       color: c.color,
       description: c.description ?? null,
       archived: c.archived,
+      defaultProject: c.defaultProject ? String(c.defaultProject) : null,
       openRequests: byId.get(String(c._id))?.open ?? 0,
       totalRequests: byId.get(String(c._id))?.total ?? 0,
     })),
