@@ -8,11 +8,16 @@ import { TASK_KEYS } from "@/hooks/useTasks";
 import { AP_Button } from "./AP_Button";
 import { AP_Card } from "./AP_Card";
 import { AP_CardHeader } from "./AP_CardHeader";
+import { AP_MessageBody } from "./AP_MessageBody";
 import { AP_MessageFiles } from "./AP_MessageFiles";
+import { AP_RichText } from "./AP_RichText";
 import { AP_MessageKind } from "./AP_MessageKind";
-import { AP_Textarea } from "./AP_Textarea";
 
 const OUTSIDE = new Set(["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APEX_REPLY"]);
+
+/** Whether anything was actually written, once the markup is taken away. */
+const hasWords = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim().length > 0;
+
 
 /**
  * Everything said to and by the client on this request, in order.
@@ -68,7 +73,7 @@ export function AP_Correspondence({ number, client, messages }: { number: number
                 <span className="font-semibold text-slate-800">{m.author?.name ?? "Apex"}</span>
                 <span>· {formatAge(m.createdAt)}</span>
               </div>
-              <p className="mt-1 text-sm whitespace-pre-wrap text-slate-700">{m.body}</p>
+              <AP_MessageBody body={m.body} className="mt-1" />
               <AP_MessageFiles files={m.attachments} urlFor={(fileId) => MessageFileUrl(m.id, fileId)} />
               {m.sentTo.length > 0 && (
                 <p className="mt-1 text-[11px] text-slate-400">
@@ -89,20 +94,23 @@ export function AP_Correspondence({ number, client, messages }: { number: number
         className="border-t border-slate-100 px-5 py-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) reply.mutate(text.trim());
+          if (hasWords(text)) reply.mutate(text);
         }}
       >
-        <AP_Textarea
-          rows={2}
-          maxLength={5000}
-          placeholder={`Reply to ${client}…`}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setSent(null);
-          }}
-          aria-label="Reply to the client"
-        />
+        <div className="rounded-lg border border-slate-200 bg-white p-3">
+          <p className="mb-2 text-sm text-slate-700">Dear Sirs,</p>
+          <AP_RichText
+            value={text}
+            onChange={(html) => {
+              setText(html);
+              setSent(null);
+            }}
+            rows={3}
+            placeholder={`Reply to ${client}…`}
+            ariaLabel="Reply to the client"
+          />
+          <p className="mt-2 text-sm text-slate-700">Best Regards,</p>
+        </div>
         {files.length > 0 && (
           <ul className="mt-2 flex flex-wrap gap-2">
             {files.map((f, i) => (
@@ -117,7 +125,7 @@ export function AP_Correspondence({ number, client, messages }: { number: number
           </ul>
         )}
         <div className="mt-2 flex items-center gap-3">
-          <AP_Button type="submit" size="sm" disabled={reply.isPending || uploading || !text.trim()}>
+          <AP_Button type="submit" size="sm" disabled={reply.isPending || uploading || !hasWords(text)}>
             <Send className="size-3.5" /> {uploading ? "Attaching…" : reply.isPending ? "Sending…" : "Send to client"}
           </AP_Button>
           <input

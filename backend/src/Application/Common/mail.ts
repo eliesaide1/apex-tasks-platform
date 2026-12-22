@@ -20,6 +20,7 @@ import { User } from "../../Model";
 import { config } from "../../Infrastructure/Config/config";
 import { sendMail } from "../../Infrastructure/Email/mailer";
 import type { Fact } from "../../Infrastructure/Email/layout";
+import { htmlToText } from "../Shared/html";
 
 type Ref = { toString(): string } | string | null | undefined;
 
@@ -366,7 +367,10 @@ export async function mailClientFollowUp(opts: {
     blocks: {
       heading: `${opts.from.name} followed up on ${ref(opts.request)}`,
       intro: opts.request.title,
-      quote: opts.message,
+      // The message is rich text written in the portal, already sanitised there. The
+      // plain part gets the same words with the markup taken off.
+      quote: htmlToText(opts.message),
+      quoteHtml: opts.message,
       action: open(opts.request),
       note: "Replying to this email answers the client directly. The message is also on the request.",
     },
@@ -400,7 +404,8 @@ export async function mailApexReply(opts: {
     blocks: {
       heading: `A reply on ${ref(opts.request)}`,
       intro: `${opts.from.name} answered your message about ${opts.request.title}.`,
-      quote: opts.message,
+      quote: htmlToText(opts.message),
+      quoteHtml: opts.message,
       action: open(opts.request, "Open it in your portal"),
       note: "Replying to this email reaches them directly, and your reply is kept on the request.",
     },

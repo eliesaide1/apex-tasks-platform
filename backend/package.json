@@ -1,7 +1,7 @@
 {
   "name": "apex-tasks-backend",
   "private": true,
-  "version": "1.8.0",
+  "version": "1.9.0",
   "type": "module",
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
@@ -24,6 +24,7 @@
     "jose": "^6.2.12",
     "mongoose": "^8.24.4",
     "nodemailer": "^10.2.1",
+    "sanitize-html": "^2.19.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -32,6 +33,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.4",
     "@types/nodemailer": "^8.0.2",
+    "@types/sanitize-html": "^2.16.2",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"

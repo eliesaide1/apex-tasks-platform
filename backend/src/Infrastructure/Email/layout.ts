@@ -19,6 +19,12 @@ export type Blocks = {
   intro: string;
   /** Somebody's words, shown apart from ours. */
   quote?: string;
+  /**
+   * The same, when what they wrote is rich text. Already sanitised by the caller — the
+   * only HTML this layout ever emits that it did not write itself — and used in the HTML
+   * part only; `quote` is what the plain-text part says.
+   */
+  quoteHtml?: string;
   facts?: Fact[];
   listTitle?: string;
   list?: Row[];
@@ -58,11 +64,11 @@ export function renderHtml(b: Blocks) {
     `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${INK}">${esc(b.intro)}</p>`,
   );
 
-  if (b.quote) {
+  if (b.quoteHtml || b.quote) {
     parts.push(
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px">` +
         `<tr><td style="border-left:3px solid ${BRAND};background:${SOFT};padding:10px 14px;` +
-        `font-size:14px;line-height:1.6;color:${INK}">${esc(b.quote.trim()).replace(/\n/g, "<br>")}</td></tr></table>`,
+        `font-size:14px;line-height:1.6;color:${INK}">${b.quoteHtml ? b.quoteHtml : esc((b.quote ?? "").trim()).replace(/\n/g, "<br>")}</td></tr></table>`,
     );
   }
 

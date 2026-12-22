@@ -21,7 +21,9 @@ import { AP_Checkbox } from "@/components/AP_Checkbox";
 import { AP_EmptyState } from "@/components/AP_EmptyState";
 import { AP_Field } from "@/components/AP_Field";
 import { AP_Input } from "@/components/AP_Input";
+import { AP_MessageBody } from "@/components/AP_MessageBody";
 import { AP_MessageFiles } from "@/components/AP_MessageFiles";
+import { AP_RichText } from "@/components/AP_RichText";
 import { AP_Modal } from "@/components/AP_Modal";
 import { AP_PageHeader } from "@/components/AP_PageHeader";
 import { AP_QueryState } from "@/components/AP_QueryState";
@@ -42,6 +44,10 @@ const TONE: Record<string, "slate" | "blue" | "amber" | "green"> = {
 const FROM_CLIENT = new Set<MessageKind>(["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER"]);
 /** Everything sent either way on a request — what the row counts and the modal lists. */
 const files = (r: PortalRequest) => r.followUps.reduce((n, m) => n + m.attachments.length, 0);
+
+/** Whether anything was actually written, once the markup is taken away. */
+const hasWords = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim().length > 0;
+
 const MESSAGE_LABEL: Record<MessageKind, string> = {
   NOTE: "Note",
   CLIENT_EMAIL: "You wrote",
@@ -171,7 +177,7 @@ function RequestDetail({ r }: { r: PortalRequest }) {
                     {MESSAGE_LABEL[m.kind]}
                     {!mine && m.author ? ` — ${m.author}` : ""} · {formatShortDate(m.createdAt)}
                   </p>
-                  <p className="mt-1 text-sm whitespace-pre-wrap text-slate-700">{m.body}</p>
+                  <AP_MessageBody body={m.body} className="mt-1" />
                   <AP_MessageFiles files={m.attachments} urlFor={(fileId) => ClientMessageFileUrl(m.id, fileId)} />
                 </li>
               );
@@ -221,7 +227,7 @@ function FollowUpForm({ number, hasHistory }: { number: number; hasHistory: bool
       className="border-t border-slate-100 pt-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (text.trim()) send.mutate(text.trim());
+        if (hasWords(text)) send.mutate(text);
       }}
     >
       <h3 className="mb-2 text-sm font-semibold text-slate-900">{hasHistory ? "Reply" : "Ask about this"}</h3>
@@ -237,18 +243,22 @@ function FollowUpForm({ number, hasHistory }: { number: number; hasHistory: bool
           )}
         </div>
       )}
-      <AP_Textarea
-        rows={3}
-        maxLength={5000}
-        required
-        placeholder="What would you like to ask?"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setSent(false);
-        }}
-        aria-label="Your message"
-      />
+      {/* A letter, not a comment box: the greeting and the sign-off are fixed and the
+          middle is theirs to write, so every message that leaves reads the same way. */}
+      <div className="rounded-lg border border-slate-200 bg-white p-3">
+        <p className="mb-2 text-sm text-slate-700">Dear Sirs,</p>
+        <AP_RichText
+          value={text}
+          onChange={(html) => {
+            setText(html);
+            setSent(false);
+          }}
+          rows={3}
+          placeholder="Write your message here…"
+          ariaLabel="Your message"
+        />
+        <p className="mt-2 text-sm text-slate-700">Best Regards,</p>
+      </div>
       {hasHistory && (
         <div className="mt-2">
           <AP_Checkbox label="I am chasing this — mark it as a reminder" checked={reminder} onChange={(e) => setReminder(e.target.checked)} />
@@ -268,7 +278,7 @@ function FollowUpForm({ number, hasHistory }: { number: number; hasHistory: bool
         </ul>
       )}
       <div className="mt-3 flex items-center gap-3">
-        <AP_Button type="submit" size="sm" disabled={send.isPending || uploading || !text.trim()}>
+        <AP_Button type="submit" size="sm" disabled={send.isPending || uploading || !hasWords(text)}>
           <Send className="size-3.5" /> {uploading ? "Attaching…" : send.isPending ? "Sending…" : "Send"}
         </AP_Button>
         <input

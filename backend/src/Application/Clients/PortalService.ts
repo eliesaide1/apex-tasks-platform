@@ -9,6 +9,7 @@ import { z } from "zod";
 import { Client, Comment, Project, Request, Task, User, nextRequestNumber, type UserDoc } from "../../Model";
 import { badRequest, forbidden, notFound } from "../Common/errors";
 import { parse } from "../Common/validation";
+import { hasText, htmlToText, sanitizeMessageHtml } from "../Shared/html";
 import { logActivity, notify } from "../Common/activity";
 import { mailApexReply, mailClientFollowUp, mailRequestRaised } from "../Common/mail";
 import { approversFor } from "../Tasks/ApprovalService";
@@ -251,10 +252,25 @@ export async function recipientsFor(requestId: unknown): Promise<{ to: Addressee
 }
 
 const followUpSchema = z.object({
-  message: z.string().trim().min(1, "Write your message first.").max(5000),
+  // Rich text from the editor: sanitised below rather than trusted, and checked for
+  // actual words rather than length, since "<p><br></p>" is an empty message wearing
+  // twelve characters.
+  message: z.string().max(20_000),
   /** Ticked when the client is chasing rather than adding something new. */
   reminder: z.coerce.boolean().default(false),
 });
+
+/**
+ * A message as a letter: the greeting and the sign-off are the portal's, the middle is
+ * theirs.
+ *
+ * Added here rather than typed by the writer so every message that leaves looks like it
+ * came from the same company, and so the stored copy and the email are the same thing —
+ * a trail where the record reads differently from what was received is not a trail.
+ */
+function asLetter(bodyHtml: string, signOffName: string) {
+  return `<p>Dear Sirs,</p>${bodyHtml}<p>Best Regards,<br>${signOffName}</p>`;
+}
 
 /**
  * A follow-up from the client: kept on the request as a comment, so the people working on
@@ -267,6 +283,9 @@ const followUpSchema = z.object({
 export async function sendFollowUp(user: UserDoc, numberParam: string, input: unknown) {
   const client = clientOf(user);
   const { message, reminder } = parse(followUpSchema, input);
+  const written = sanitizeMessageHtml(message);
+  if (!hasText(written)) throw badRequest("Write your message first.");
+  const body = asLetter(written, user.name);
   const number = Number(numberParam);
   if (!Number.isInteger(number)) throw notFound("Request not found.");
 
@@ -310,7 +329,7 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
   await mailClientFollowUp({
     request: { number: request.number, title: request.title },
     from: { name: user.name, email: user.email },
-    message,
+    message: body,
     to,
     cc,
     bcc,
@@ -321,7 +340,7 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
 // ── The other direction ──
 
 const replySchema = z.object({
-  message: z.string().trim().min(1, "Write the reply first.").max(5000),
+  message: z.string().max(20_000),
 });
 
 /**
@@ -334,6 +353,9 @@ const replySchema = z.object({
  */
 export async function replyToClient(user: UserDoc, numberParam: string, input: unknown) {
   const { message } = parse(replySchema, input);
+  const written = sanitizeMessageHtml(message);
+  if (!hasText(written)) throw badRequest("Write the reply first.");
+  const body = asLetter(written, user.name);
   const found = await findRequestOr404(numberParam);
   await requestAccess(user, found);
 
@@ -354,7 +376,7 @@ export async function replyToClient(user: UserDoc, numberParam: string, input: u
   const reply = await Comment.create({
     request: found._id,
     author: user._id,
-    body: message,
+    body,
     kind: "APEX_REPLY",
     sentTo: [...line(to, "TO"), ...line(cc, "CC"), ...line(bcc, "BCC")],
   });
@@ -374,7 +396,7 @@ export async function replyToClient(user: UserDoc, numberParam: string, input: u
   await mailApexReply({
     request: { number: request.number, title: request.title },
     from: { name: user.name, email: user.email },
-    message,
+    message: body,
     to,
     cc,
     bcc,
