@@ -45,9 +45,14 @@ const windowSchema = z
       return { dayOfWeek: w.dayOfWeek, kind: w.kind, startMinute: 0, endMinute: 0, note: w.note || null };
     }
     const start = parseMinute(w.start);
-    const end = parseMinute(w.end);
+    let end = parseMinute(w.end);
+    // Both ends of a window are picked from a clock, and a clock cannot say 24:00 — it
+    // stops at 23:59. So an end of 00:00 on a window that starts later in the day is read
+    // as midnight at the end of it, which is the only thing it can honestly mean: a window
+    // that ends before it begins is not a window. "24:00" typed directly still works.
+    if (end === 0 && start !== null && start > 0) end = 24 * 60;
     if (start === null || end === null || end <= start) {
-      ctx.addIssue({ code: "custom", message: `${DAYS[w.dayOfWeek]}: each window needs a valid start and an end after it (HH:MM).` });
+      ctx.addIssue({ code: "custom", message: `${DAYS[w.dayOfWeek]}: each window needs a start and an end after it. Use 00:00 as an end for midnight.` });
       return z.NEVER;
     }
     return { dayOfWeek: w.dayOfWeek, kind: w.kind, startMinute: start, endMinute: end, note: w.note || null };

@@ -93,13 +93,15 @@ export function AP_AvailabilityEditor({
                         aria-label="Start"
                       />
                       <span className="text-slate-400">–</span>
+                      {/* The same clock as the start. It cannot offer 24:00, so an end of
+                          00:00 is saved as midnight at the end of the day. */}
                       <AP_Input
+                        type="time"
                         value={w.end}
-                        placeholder="HH:MM"
-                        pattern="([01]\d|2[0-3]):[0-5]\d|24:00"
-                        title="HH:MM, or 24:00 for midnight"
+                        step={300}
+                        title="Pick an end time. 00:00 means midnight at the end of the day."
                         onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, end: e.target.value } : r)))}
-                        className="w-24 py-1.5"
+                        className="w-28 py-1.5"
                         aria-label="End"
                       />
                       <AP_Select

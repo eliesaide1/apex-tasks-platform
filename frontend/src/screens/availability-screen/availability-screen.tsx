@@ -68,7 +68,9 @@ export default function AvailabilityScreen() {
                 dayOfWeek: a.dayOfWeek,
                 kind: a.kind,
                 start: formatMinute(a.startMinute),
-                end: formatMinute(a.endMinute),
+                // 1440 is midnight at the end of the day, which a clock input cannot
+                // display as "24:00"; it round-trips back to 1440 on save.
+                end: a.endMinute === 1440 ? "00:00" : formatMinute(a.endMinute),
                 note: a.note ?? "",
               }))}
             />
