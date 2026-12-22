@@ -1,4 +1,5 @@
 import { Schema, type HydratedDocument, type InferSchemaType } from "mongoose";
+import { ROLES } from "../Application/Shared/constants";
 import { baseOptions, defineModel } from "./base";
 
 const { ObjectId } = Schema.Types;
@@ -10,7 +11,10 @@ const userSchema = new Schema(
     mustChangePassword: { type: Boolean, default: true },
     name: { type: String, required: true, trim: true },
     title: { type: String, required: true, trim: true }, // job title on the org chart, e.g. "CTO"
-    role: { type: String, enum: ["ADMIN", "MANAGER", "MEMBER"], default: "MEMBER" },
+    // Taken from the shared list rather than repeated here: the two copies drifted the
+    // moment a role was added, and the schema's copy wins — it refuses the write after
+    // every layer above it has accepted the value as valid.
+    role: { type: String, enum: ROLES, default: "MEMBER" },
     avatarUrl: String,
     phone: String,
     whatsapp: String,

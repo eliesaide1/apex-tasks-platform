@@ -13,6 +13,15 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(400).json({ error: err.issues[0]?.message ?? "Invalid input", code: "VALIDATION" });
     return;
   }
+  // A schema rejecting a value is the same class of thing as Zod rejecting one, and the
+  // caller can act on both. Reported as a 500 it reads as "the server is broken", which
+  // sends you to the logs for what is really a bad field — and in production the real
+  // message never leaves the server at all.
+  if (err instanceof mongoose.Error.ValidationError) {
+    const first = Object.values(err.errors)[0];
+    res.status(400).json({ error: first?.message ?? "Invalid input", code: "VALIDATION" });
+    return;
+  }
   if (err instanceof mongoose.Error.CastError) {
     res.status(400).json({ error: "Invalid id" });
     return;
