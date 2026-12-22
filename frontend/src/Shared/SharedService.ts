@@ -34,6 +34,8 @@ import type {
   ProjectRow,
   ClientRow,
   PortalRequest,
+  Thread,
+  RequestFile,
   FollowUpRecipients,
   PortalSettings,
   ProjectTeam,
@@ -376,6 +378,14 @@ export const CreateMyRequest = (body: Body) => post<{ number: number }>("/client
 // ── Portal settings (admins) ──
 export const GetSettings = () => get<PortalSettings>("/admin/settings");
 export const UpdateSettings = (settings: Body) => patch<PortalSettings>("/admin/settings", settings);
+
+// ── A request's correspondence. Same shape both sides; the path differs with who asks. ──
+export const GetThread = (number: number, skip = 0, limit = 20) =>
+  get<Thread>(`/tasks/${number}/thread`, { query: { skip: String(skip), limit: String(limit) } });
+export const GetRequestFiles = (number: number) => get<{ files: RequestFile[] }>(`/tasks/${number}/files`);
+export const GetClientThread = (number: number, skip = 0, limit = 20) =>
+  get<Thread>(`/client/requests/${number}/thread`, { query: { skip: String(skip), limit: String(limit) } });
+export const GetClientRequestFiles = (number: number) => get<{ files: RequestFile[] }>(`/client/requests/${number}/files`);
 
 export const GetFollowUpRecipients = (number: number) => get<FollowUpRecipients>(`/client/requests/${number}/recipients`);
 export const SendFollowUp = (number: number, message: string, reminder = false) =>

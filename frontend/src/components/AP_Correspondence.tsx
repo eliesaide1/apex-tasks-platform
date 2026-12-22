@@ -1,17 +1,14 @@
 import { useRef, useState } from "react";
 import { Paperclip, Send, X } from "lucide-react";
-import { MessageFileUrl, ReplyToClient, UploadMessageFile } from "@/Shared/SharedService";
-import { formatAge } from "@/Shared/format";
+import { GetRequestFiles, GetThread, MessageFileUrl, ReplyToClient, UploadMessageFile } from "@/Shared/SharedService";
 import type { RequestComment } from "@/Shared/Types";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { TASK_KEYS } from "@/hooks/useTasks";
 import { AP_Button } from "./AP_Button";
 import { AP_Card } from "./AP_Card";
 import { AP_CardHeader } from "./AP_CardHeader";
-import { AP_MessageBody } from "./AP_MessageBody";
-import { AP_MessageFiles } from "./AP_MessageFiles";
 import { AP_RichText } from "./AP_RichText";
-import { AP_MessageKind } from "./AP_MessageKind";
+import { AP_Thread } from "./AP_Thread";
 
 const OUTSIDE = new Set(["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APEX_REPLY"]);
 
@@ -35,7 +32,7 @@ export function AP_Correspondence({ number, client, messages }: { number: number
   const [sent, setSent] = useState<number | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const reply = useApiMutation((message: string) => ReplyToClient(number, message), {
-    invalidate: [...TASK_KEYS],
+    invalidate: [...TASK_KEYS, ["thread"], ["thread-files"]],
     // The files go up after the message exists, because there is nothing to hang them
     // off until it does — the same order the new-request screen uses.
     onSuccess: async (res) => {
@@ -64,32 +61,15 @@ export function AP_Correspondence({ number, client, messages }: { number: number
               : "The client has been answered."
         }
       />
-      {thread.length > 0 && (
-        <ul className="divide-y divide-slate-100">
-          {thread.map((m) => (
-            <li key={m.id} className="px-5 py-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <AP_MessageKind kind={m.kind} />
-                <span className="font-semibold text-slate-800">{m.author?.name ?? "Apex"}</span>
-                <span>· {formatAge(m.createdAt)}</span>
-              </div>
-              <AP_MessageBody body={m.body} className="mt-1" />
-              <AP_MessageFiles files={m.attachments} urlFor={(fileId) => MessageFileUrl(m.id, fileId)} />
-              {m.sentTo.length > 0 && (
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {["TO", "CC", "BCC"]
-                    .map((line) => {
-                      const people = m.sentTo.filter((p) => p.line === line);
-                      return people.length ? `${line[0]}${line.slice(1).toLowerCase()}: ${people.map((p) => p.name || p.email).join(", ")}` : null;
-                    })
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="px-5 pb-4">
+        <AP_Thread
+          number={number}
+          fetchThread={GetThread}
+          fetchFiles={GetRequestFiles}
+          fileUrl={MessageFileUrl}
+          emptyText="Nothing has been sent either way yet."
+        />
+      </div>
       <form
         className="border-t border-slate-100 px-5 py-4"
         onSubmit={(e) => {

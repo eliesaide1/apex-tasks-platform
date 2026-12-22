@@ -13,6 +13,16 @@ clientPortalController.get("/client/requests", async (req, res) => {
   res.json(await PortalService.listMyRequests(me(req)));
 });
 
+// The thread and the files are fetched when a request is opened, not with the list: a
+// client with years of correspondence should not download all of it to see their stages.
+clientPortalController.get("/client/requests/:number/thread", async (req, res) => {
+  res.json(await PortalService.thread(me(req), String(req.params.number), req.query as Record<string, string>));
+});
+
+clientPortalController.get("/client/requests/:number/files", async (req, res) => {
+  res.json(await PortalService.files(me(req), String(req.params.number)));
+});
+
 clientPortalController.post("/client/requests", async (req, res) => {
   res.status(201).json(await PortalService.createRequest(me(req), req.body));
 });

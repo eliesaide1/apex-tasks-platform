@@ -40,15 +40,10 @@ export type PortalRequest = {
   closedAt: string | null;
   tasksDone: number;
   tasksTotal: number;
-  /** The correspondence both ways: what they sent, and what Apex replied. */
-  followUps: {
-    id: string;
-    body: string;
-    kind: MessageKind;
-    author: string;
-    createdAt: string;
-    attachments: { id: string; filename: string; size: number }[];
-  }[];
+  /** A summary of the correspondence. The thread itself is fetched when it is opened. */
+  messageCount: number;
+  fileCount: number;
+  lastMessage: { kind: MessageKind; author: string; createdAt: string } | null;
 };
 
 /** Where a follow-up will go, shown to the client before they write it. */
@@ -146,6 +141,30 @@ export type ClientLite = { id: string; name: string; color: string | null };
 
 /** What a message on a request is. NOTE is internal; the rest left the building. */
 export type MessageKind = "NOTE" | "CLIENT_EMAIL" | "CLIENT_REPLY" | "CLIENT_REMINDER" | "APEX_REPLY";
+/** One message in a request's correspondence, as the thread endpoint returns it. */
+export type ThreadMessage = {
+  id: string;
+  body: string;
+  kind: MessageKind;
+  author: string;
+  createdAt: string;
+  sentTo: { name: string; email: string; line: string }[];
+  attachments: { id: string; filename: string; size: number; contentType: string }[];
+};
+export type Thread = { total: number; skip: number; messages: ThreadMessage[] };
+
+/** One file on a request, with the message it arrived with. */
+export type RequestFile = {
+  id: string;
+  messageId: string;
+  filename: string;
+  size: number;
+  contentType: string;
+  kind: MessageKind;
+  author: string;
+  at: string;
+};
+
 export type RequestComment = {
   id: string;
   body: string;

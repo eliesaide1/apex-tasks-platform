@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { Client, Comment, Project, Request, Task, User, nextRequestNumber, type UserDoc } from "../../Model";
 import { badRequest, forbidden, notFound } from "../Common/errors";
+import { isClient } from "../Common/permissions";
 import { parse } from "../Common/validation";
 import { hasText, htmlToText, sanitizeMessageHtml } from "../Shared/html";
 import { logActivity, notify } from "../Common/activity";
@@ -59,40 +60,46 @@ export async function listMyRequests(user: UserDoc) {
     .sort({ number: -1 })
     .lean();
   const ids = requests.map((r) => r._id);
-  const [counts, followUps] = await Promise.all([
+  const [counts, summaries] = await Promise.all([
     Task.aggregate<{ _id: unknown; total: number; done: number }>([
       { $match: { request: { $in: ids } } },
       { $group: { _id: "$request", total: { $sum: 1 }, done: { $sum: { $cond: [{ $eq: ["$status", "DONE"] }, 1, 0] } } } },
     ]),
-    // The correspondence, both directions. Internal notes are excluded by kind rather
-    // than by author: a reply written for the client is theirs to read, and a colleague
-    // thinking out loud on the request is not.
-    Comment.find({ request: { $in: ids }, kind: { $in: ["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APEX_REPLY"] } })
-      .sort({ createdAt: 1 })
-      .select("request body kind createdAt author attachments")
-      .populate("author", "name")
-      .lean(),
+    /**
+     * A count and the latest message, not the thread.
+     *
+     * The list used to carry every message of every request, which is fine at three and
+     * absurd at two hundred: a screen that only shows the newest line was downloading
+     * every word ever written in order to show it. The thread is fetched when a request
+     * is actually opened.
+     *
+     * Internal notes are excluded by kind rather than by author: a reply written for the
+     * client is theirs to read, and a colleague thinking out loud on the request is not.
+     */
+    Comment.aggregate<{ _id: unknown; messages: number; files: number; last: { body: string; kind: string; createdAt: Date; author: unknown } }>([
+      { $match: { request: { $in: ids }, kind: { $in: ["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APEX_REPLY"] } } },
+      { $sort: { createdAt: 1 } },
+      {
+        $group: {
+          _id: "$request",
+          messages: { $sum: 1 },
+          files: { $sum: { $size: { $ifNull: ["$attachments", []] } } },
+          last: { $last: { body: "$body", kind: "$kind", createdAt: "$createdAt", author: "$author" } },
+        },
+      },
+    ]),
   ]);
   const byRequest = new Map(counts.map((c) => [String(c._id), c]));
-  type Note = { id: string; body: string; kind: string; author: string; createdAt: Date; attachments: { id: string; filename: string; size: number }[] };
-  const mine = new Map<string, Note[]>();
-  for (const c of followUps) {
-    const k = String(c.request);
-    const author = (c.author as { name?: string } | null)?.name ?? "Apex";
-    const attachments = ((c.attachments as { _id: unknown; filename: string; size?: number }[]) ?? []).map((a) => ({
-      id: String(a._id),
-      filename: a.filename,
-      size: a.size ?? 0,
-    }));
-    mine.set(k, [
-      ...(mine.get(k) ?? []),
-      { id: String(c._id), body: String(c.body), kind: String(c.kind ?? "NOTE"), author, createdAt: c.createdAt as Date, attachments },
-    ]);
-  }
+  const threads = new Map(summaries.map((t) => [String(t._id), t]));
+  const authors = await User.find({ _id: { $in: summaries.map((t) => t.last?.author).filter(Boolean) } })
+    .select("name")
+    .lean();
+  const nameOf = new Map(authors.map((a) => [String(a._id), a.name]));
 
   return {
     requests: requests.map((r) => {
       const c = byRequest.get(String(r._id));
+      const t = threads.get(String(r._id));
       return {
         number: r.number,
         title: r.title,
@@ -107,7 +114,15 @@ export async function listMyRequests(user: UserDoc) {
         // Progress as a fraction of the work, which is true without saying what the work is.
         tasksDone: c?.done ?? 0,
         tasksTotal: c?.total ?? 0,
-        followUps: mine.get(String(r._id)) ?? [],
+        messageCount: t?.messages ?? 0,
+        fileCount: t?.files ?? 0,
+        lastMessage: t?.last
+          ? {
+              kind: String(t.last.kind),
+              author: nameOf.get(String(t.last.author)) ?? "Apex",
+              createdAt: t.last.createdAt,
+            }
+          : null,
       };
     }),
   };
@@ -404,4 +419,101 @@ export async function replyToClient(user: UserDoc, numberParam: string, input: u
   // The id comes back so the browser can attach the files to the message it just sent:
   // the message has to exist before anything can hang off it.
   return { ok: true, sentTo: to.length + cc.length + bcc.length, messageId: String(reply._id) };
+}
+
+// ── Reading a thread that may be long ──
+
+const CORRESPONDENCE = ["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APEX_REPLY"];
+
+/**
+ * The request behind a number, and whether this person may read its correspondence.
+ *
+ * One check for both sides: staff get the ordinary request access, a client gets their
+ * own client's requests and the same 404 as a stranger for anything else.
+ */
+async function readable(user: UserDoc, numberParam: string) {
+  const number = Number(numberParam);
+  if (!Number.isInteger(number)) throw notFound("Request not found.");
+  const request = await Request.findOne({ number }).select("number title client").lean();
+  if (!request) throw notFound("Request not found.");
+  if (isClient(user)) {
+    if (!user.client || String(request.client ?? "") !== String(user.client)) throw notFound("Request not found.");
+    return request;
+  }
+  await requestAccess(user, request);
+  return request;
+}
+
+/**
+ * A page of the correspondence, newest first.
+ *
+ * Newest first because that is the end people read: the question a thread answers is
+ * "what has happened lately", and two hundred messages ordered oldest-first answer it
+ * last. `total` comes back so the screen can say how much it is not showing rather than
+ * pretending the page is the whole of it.
+ */
+export async function thread(user: UserDoc, numberParam: string, query: { skip?: string; limit?: string }) {
+  const request = await readable(user, numberParam);
+  const skip = Math.max(0, Number(query.skip ?? 0) || 0);
+  const limit = Math.min(50, Math.max(1, Number(query.limit ?? 20) || 20));
+
+  const filter = { request: request._id, kind: { $in: CORRESPONDENCE } };
+  const [total, rows] = await Promise.all([
+    Comment.countDocuments(filter),
+    Comment.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate("author", "name avatarUrl").lean(),
+  ]);
+
+  return {
+    total,
+    skip,
+    messages: rows.map((c) => ({
+      id: String(c._id),
+      body: String(c.body),
+      kind: String(c.kind ?? "NOTE"),
+      createdAt: c.createdAt,
+      author: (c.author as { name?: string } | null)?.name ?? "Apex",
+      sentTo: ((c.sentTo as { name?: string; email?: string; line?: string }[]) ?? []).map((p) => ({
+        name: p.name ?? "",
+        email: p.email ?? "",
+        line: p.line ?? "TO",
+      })),
+      attachments: ((c.attachments as { _id: unknown; filename: string; size?: number; contentType?: string }[]) ?? []).map((a) => ({
+        id: String(a._id),
+        filename: a.filename,
+        size: a.size ?? 0,
+        contentType: a.contentType ?? "application/octet-stream",
+      })),
+    })),
+  };
+}
+
+/**
+ * Every file on the request, as one list.
+ *
+ * Separate from the thread because that is how people look for them: "the spreadsheet
+ * they sent in March" is a search through files, and finding it by scrolling a
+ * conversation is the thing this exists to stop. Each one says which message it came
+ * with, so the file still leads back to what was being said at the time.
+ */
+export async function files(user: UserDoc, numberParam: string) {
+  const request = await readable(user, numberParam);
+  const rows = await Comment.find({ request: request._id, kind: { $in: CORRESPONDENCE }, "attachments.0": { $exists: true } })
+    .sort({ createdAt: -1 })
+    .populate("author", "name")
+    .lean();
+
+  return {
+    files: rows.flatMap((c) =>
+      ((c.attachments as { _id: unknown; filename: string; size?: number; contentType?: string; uploadedAt?: Date }[]) ?? []).map((a) => ({
+        id: String(a._id),
+        messageId: String(c._id),
+        filename: a.filename,
+        size: a.size ?? 0,
+        contentType: a.contentType ?? "application/octet-stream",
+        kind: String(c.kind ?? "NOTE"),
+        author: (c.author as { name?: string } | null)?.name ?? "Apex",
+        at: a.uploadedAt ?? (c.createdAt as Date),
+      })),
+    ),
+  };
 }

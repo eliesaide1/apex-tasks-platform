@@ -79,6 +79,14 @@ tasksController.post("/tasks/:number/reply-client", async (req, res) => {
   res.status(201).json(await PortalService.replyToClient(me(req), String(req.params.number), req.body));
 });
 
+tasksController.get("/tasks/:number/thread", async (req, res) => {
+  res.json(await PortalService.thread(me(req), String(req.params.number), req.query as Record<string, string>));
+});
+
+tasksController.get("/tasks/:number/files", async (req, res) => {
+  res.json(await PortalService.files(me(req), String(req.params.number)));
+});
+
 // Files on a message in the correspondence. Readable by anyone who can open the request,
 // which is what keeping the conversation on the request was for.
 tasksController.post("/messages/:id/attachments/presign", async (req, res) => {

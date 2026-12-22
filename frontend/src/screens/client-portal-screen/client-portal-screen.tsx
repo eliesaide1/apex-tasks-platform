@@ -4,6 +4,8 @@ import { ChevronRight, Paperclip, Plus, Send, X } from "lucide-react";
 import {
   ClientMessageFileUrl,
   CreateMyRequest,
+  GetClientRequestFiles,
+  GetClientThread,
   GetFollowUpRecipients,
   GetMyRequests,
   SendFollowUp,
@@ -21,9 +23,8 @@ import { AP_Checkbox } from "@/components/AP_Checkbox";
 import { AP_EmptyState } from "@/components/AP_EmptyState";
 import { AP_Field } from "@/components/AP_Field";
 import { AP_Input } from "@/components/AP_Input";
-import { AP_MessageBody } from "@/components/AP_MessageBody";
-import { AP_MessageFiles } from "@/components/AP_MessageFiles";
 import { AP_RichText } from "@/components/AP_RichText";
+import { AP_Thread } from "@/components/AP_Thread";
 import { AP_Modal } from "@/components/AP_Modal";
 import { AP_PageHeader } from "@/components/AP_PageHeader";
 import { AP_QueryState } from "@/components/AP_QueryState";
@@ -42,8 +43,7 @@ const TONE: Record<string, "slate" | "blue" | "amber" | "green"> = {
 };
 
 const FROM_CLIENT = new Set<MessageKind>(["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER"]);
-/** Everything sent either way on a request — what the row counts and the modal lists. */
-const files = (r: PortalRequest) => r.followUps.reduce((n, m) => n + m.attachments.length, 0);
+
 
 /** Whether anything was actually written, once the markup is taken away. */
 const hasWords = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim().length > 0;
@@ -103,7 +103,7 @@ function Rows({ requests, onOpen }: { requests: PortalRequest[]; onOpen: (n: num
     <AP_Card>
       <ul className="divide-y divide-slate-100">
         {requests.map((r) => {
-          const last = r.followUps[r.followUps.length - 1];
+          const last = r.lastMessage;
           const waiting = last && FROM_CLIENT.has(last.kind);
           return (
             <li key={r.number}>
@@ -120,8 +120,8 @@ function Rows({ requests, onOpen }: { requests: PortalRequest[]; onOpen: (n: num
                     Raised {formatShortDate(r.createdAt)}
                     {r.dueDate && <> · due {formatShortDate(r.dueDate)}</>}
                     {r.tasksTotal > 0 && <> · {r.tasksDone} of {r.tasksTotal} done</>}
-                    {r.followUps.length > 0 && <> · {r.followUps.length} message{r.followUps.length === 1 ? "" : "s"}</>}
-                    {files(r) > 0 && <> · {files(r)} file{files(r) === 1 ? "" : "s"}</>}
+                    {r.messageCount > 0 && <> · {r.messageCount} message{r.messageCount === 1 ? "" : "s"}</>}
+                    {r.fileCount > 0 && <> · {r.fileCount} file{r.fileCount === 1 ? "" : "s"}</>}
                   </span>
                 </span>
                 {/* Said on the row, because "did anyone answer me?" is the question this
@@ -163,33 +163,18 @@ function RequestDetail({ r }: { r: PortalRequest }) {
         </div>
       )}
 
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-slate-900">Messages</h3>
-        {r.followUps.length === 0 ? (
-          <p className="text-sm text-slate-500">Nothing has been sent either way yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {r.followUps.map((m, i) => {
-              const mine = FROM_CLIENT.has(m.kind);
-              return (
-                <li key={i} className={mine ? "rounded-lg bg-brand-50/70 p-3" : "rounded-lg bg-slate-50 p-3"}>
-                  <p className="text-xs font-semibold text-slate-600">
-                    {MESSAGE_LABEL[m.kind]}
-                    {!mine && m.author ? ` — ${m.author}` : ""} · {formatShortDate(m.createdAt)}
-                  </p>
-                  <AP_MessageBody body={m.body} className="mt-1" />
-                  <AP_MessageFiles files={m.attachments} urlFor={(fileId) => ClientMessageFileUrl(m.id, fileId)} />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      <AP_Thread
+        number={r.number}
+        fetchThread={GetClientThread}
+        fetchFiles={GetClientRequestFiles}
+        fileUrl={ClientMessageFileUrl}
+        emptyText="Nothing has been sent either way yet."
+      />
 
       {r.approval === "PENDING" ? (
         <p className="text-xs text-slate-500">Apex has this and will come back to you. You can write once it is accepted.</p>
       ) : (
-        <FollowUpForm number={r.number} hasHistory={r.followUps.length > 0} />
+        <FollowUpForm number={r.number} hasHistory={r.messageCount > 0} />
       )}
     </div>
   );
@@ -204,7 +189,7 @@ function FollowUpForm({ number, hasHistory }: { number: number; hasHistory: bool
   const picker = useRef<HTMLInputElement>(null);
   const recipients = useQuery({ queryKey: ["client", "recipients", number], queryFn: () => GetFollowUpRecipients(number) });
   const send = useApiMutation((message: string) => SendFollowUp(number, message, reminder), {
-    invalidate: [["client", "requests"]],
+    invalidate: [["client", "requests"], ["thread"], ["thread-files"]],
     // Attached after the message exists: there is nothing to hang a file off until then.
     onSuccess: async (res) => {
       if (picked.length) {
