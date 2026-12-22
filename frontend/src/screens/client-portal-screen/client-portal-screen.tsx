@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Send } from "lucide-react";
-import { CreateMyRequest, GetMyRequests, SendFollowUp } from "@/Shared/SharedService";
+import { CreateMyRequest, GetFollowUpRecipients, GetMyRequests, SendFollowUp } from "@/Shared/SharedService";
 import type { PortalRequest } from "@/Shared/Types";
 import { formatShortDate } from "@/Shared/format";
 import { useApiMutation } from "@/hooks/useApiMutation";
@@ -129,6 +129,29 @@ function NewRequest() {
   );
 }
 
+/** The header of an email, shown before it is written rather than after it is sent. */
+function Addressed({ number }: { number: number }) {
+  const q = useQuery({ queryKey: ["client", "recipients", number], queryFn: () => GetFollowUpRecipients(number) });
+  if (q.isLoading) return <p className="text-xs text-slate-400">Checking who this reaches…</p>;
+  if (q.error || !q.data) return null;
+  const line = (list: { name: string; email: string }[]) =>
+    list.length === 0 ? <span className="text-slate-400">Nobody</span> : list.map((p) => `${p.name} <${p.email}>`).join(", ");
+  const Row = ({ label, children }: { label: string; children: ReactNode }) => (
+    <div className="flex gap-2">
+      <span className="w-10 shrink-0 font-semibold text-slate-500">{label}</span>
+      <span className="min-w-0 break-words text-slate-700">{children}</span>
+    </div>
+  );
+  return (
+    <div className="mb-3 space-y-1 rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs">
+      <Row label="From">{`${q.data.from.name} <${q.data.from.email}>`}</Row>
+      <Row label="To">{line(q.data.to)}</Row>
+      <Row label="Cc">{line(q.data.cc)}</Row>
+      <Row label="Bcc">{line(q.data.bcc)}</Row>
+    </div>
+  );
+}
+
 function RequestCard({ r }: { r: PortalRequest }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
@@ -197,8 +220,9 @@ function RequestCard({ r }: { r: PortalRequest }) {
           <p className="text-xs text-slate-500">Apex has this and will come back to you. You can follow up once it is accepted.</p>
         ) : open ? (
           <form onSubmit={submit}>
+            <Addressed number={r.number} />
             <AP_Textarea name="message" rows={3} required maxLength={5000} placeholder="What would you like to ask about this request?" autoFocus />
-            <p className="mt-1 text-xs text-slate-500">Goes to the Apex team working on this, by email and in the portal.</p>
+            <p className="mt-1 text-xs text-slate-500">Sent by email to the people above, and added to this request in the portal.</p>
             <div className="mt-2 flex gap-2">
               <AP_Button type="submit" size="sm" disabled={send.isPending}>
                 {send.isPending ? "Sending…" : "Send"}

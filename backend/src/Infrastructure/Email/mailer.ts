@@ -32,6 +32,8 @@ export type Mail = {
   to: string | string[];
   /** Copied in rather than addressed — used for the person whose action triggered this. */
   cc?: string | string[];
+  /** Copied in without the other recipients seeing it. */
+  bcc?: string | string[];
   /**
    * Send as the person who caused this, so it lands in the reader's inbox under their
    * name and replies go back to them rather than to a shared mailbox. Only honoured for
@@ -80,6 +82,9 @@ export async function sendMail(mail: Mail): Promise<boolean> {
   // on. Both happen naturally: an admin acting on their own request is in the actor list
   // and the admin list at once.
   const cc = list(mail.cc).filter((a) => !to.includes(a));
+  // Nobody appears twice here either: a blind copy to somebody already named openly is
+  // not blind, it is just a second copy.
+  const bcc = list(mail.bcc).filter((a) => !to.includes(a) && !cc.includes(a));
 
   try {
     await transporter().sendMail({
@@ -88,12 +93,13 @@ export async function sendMail(mail: Mail): Promise<boolean> {
       ...(mail.from?.email ? { replyTo: mail.from.email } : {}),
       to,
       ...(cc.length ? { cc } : {}),
+      ...(bcc.length ? { bcc } : {}),
       // Set explicitly, because nodemailer would otherwise take the envelope from the
       // From header — and a server that authenticated as info@ trying to post as somebody
       // else is what relay abuse looks like, so the host refuses it. The envelope stays
       // the mailbox we actually signed in as: it is what SPF is checked against and where
       // bounces go, while the From header still reads as the person who acted.
-      envelope: { from: config.smtp!.user, to: [...to, ...cc] },
+      envelope: { from: config.smtp!.user, to: [...to, ...cc, ...bcc] },
       subject: mail.subject,
       text: renderText(mail.blocks),
       html: renderHtml(mail.blocks),

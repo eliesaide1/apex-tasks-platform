@@ -16,6 +16,11 @@ clientPortalController.post("/client/requests", async (req, res) => {
   res.status(201).json(await PortalService.createRequest(me(req), req.body));
 });
 
+// Shown before the message is written, so nobody sends to a list they cannot see.
+clientPortalController.get("/client/requests/:number/recipients", async (req, res) => {
+  res.json(await PortalService.followUpRecipients(me(req), String(req.params.number)));
+});
+
 clientPortalController.post("/client/requests/:number/follow-up", async (req, res) => {
   res.status(201).json(await PortalService.sendFollowUp(me(req), String(req.params.number), req.body));
 });

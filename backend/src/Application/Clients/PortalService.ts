@@ -93,6 +93,19 @@ export async function listMyRequests(user: UserDoc) {
   };
 }
 
+/** What the client is shown before sending: who it comes from, and where it lands. */
+export async function followUpRecipients(user: UserDoc, numberParam: string) {
+  const client = clientOf(user);
+  const number = Number(numberParam);
+  if (!Number.isInteger(number)) throw notFound("Request not found.");
+  const request = await Request.findOne({ number }).select("number client approval").lean();
+  if (!request || String(request.client ?? "") !== client) throw notFound("Request not found.");
+
+  const { to, cc, bcc } = await recipientsFor(request._id);
+  const strip = (list: Addressee[]) => list.map(({ name, email }) => ({ name, email }));
+  return { from: { name: user.name, email: user.email }, to: strip(to), cc: strip(cc), bcc: strip(bcc) };
+}
+
 const newRequestSchema = z.object({
   title: z.string().trim().min(1, "Give the request a title.").max(200),
   description: z.string().trim().max(5000).optional().default(""),
@@ -152,6 +165,34 @@ export async function createRequest(user: UserDoc, input: unknown) {
   return { number };
 }
 
+type Addressee = { id: string; name: string; email: string };
+
+/**
+ * Who a follow-up on this request goes to, and on which line.
+ *
+ * Addressed to the people actually holding the work, because they are being asked a
+ * question; the approvers are copied, because they are answerable for the request without
+ * being the ones to answer. Nothing is blind-copied — a client is shown this list before
+ * they send, and a hidden recipient under a list presented as complete would make that
+ * screen a lie.
+ *
+ * This is the only definition of it. The preview the client sees and the message that
+ * goes out both come from here, so the two cannot drift.
+ */
+export async function recipientsFor(requestId: unknown): Promise<{ to: Addressee[]; cc: Addressee[]; bcc: Addressee[] }> {
+  const [approvers, assigneeIds] = await Promise.all([
+    User.find({ active: true, canApproveRequests: true }).select("name email").lean(),
+    Task.find({ request: requestId, assignee: { $ne: null } }).distinct("assignee"),
+  ]);
+  const holders = assigneeIds.length ? await User.find({ _id: { $in: assigneeIds }, active: true }).select("name email").lean() : [];
+  const person = (u: { _id: unknown; name: string; email: string }) => ({ id: String(u._id), name: u.name, email: u.email });
+
+  const to = holders.filter((u) => u.email).map(person);
+  const addressed = new Set(to.map((p) => p.id));
+  const cc = approvers.filter((u) => u.email && !addressed.has(String(u._id))).map(person);
+  return { to, cc, bcc: [] };
+}
+
 const followUpSchema = z.object({
   message: z.string().trim().min(1, "Write your message first.").max(5000),
 });
@@ -178,19 +219,12 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
 
   await Comment.create({ request: request._id, author: user._id, body: message });
 
-  const [approvers, assignees] = await Promise.all([
-    User.find({ active: true, canApproveRequests: true }).select("name email").lean(),
-    Task.find({ request: request._id, assignee: { $ne: null } }).distinct("assignee"),
-  ]);
-  const holders = assignees.length ? await User.find({ _id: { $in: assignees }, active: true }).select("name email").lean() : [];
-
-  const people = [...approvers, ...holders];
-  const seen = new Set<string>();
-  const recipients = people.filter((p) => p.email && !seen.has(String(p._id)) && seen.add(String(p._id)));
+  const { to, cc, bcc } = await recipientsFor(request._id);
+  const recipients = [...to, ...cc, ...bcc];
 
   const link = `/tasks/${request.number}`;
   for (const p of recipients) {
-    await notify({ user: p._id, actor: user.id, title: `Follow-up from ${user.name} on #${request.number}`, body: request.title, link });
+    await notify({ user: p.id, actor: user.id, title: `Follow-up from ${user.name} on #${request.number}`, body: request.title, link });
   }
   await logActivity({
     actor: user.id,
@@ -204,7 +238,9 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
     request: { number: request.number, title: request.title },
     from: { name: user.name, email: user.email },
     message,
-    recipients: recipients.map((p) => ({ name: p.name, email: p.email })),
+    to,
+    cc,
+    bcc,
   });
   return { ok: true, sentTo: recipients.length };
 }

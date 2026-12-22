@@ -43,6 +43,14 @@ export type PortalRequest = {
   followUps: { body: string; createdAt: string }[];
 };
 
+/** Where a follow-up will go, shown to the client before they write it. */
+export type FollowUpRecipients = {
+  from: { name: string; email: string };
+  to: { name: string; email: string }[];
+  cc: { name: string; email: string }[];
+  bcc: { name: string; email: string }[];
+};
+
 export type LoginCredentials = { email: string; password: string };
 export type ChangePasswordRequest = { current: string; next: string; confirm: string };
 

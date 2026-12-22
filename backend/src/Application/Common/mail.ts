@@ -345,12 +345,21 @@ export async function mailClientFollowUp(opts: {
   request: RequestLike;
   from: { name: string; email: string };
   message: string;
-  recipients: { name: string; email: string }[];
+  to: { name: string; email: string }[];
+  cc: { name: string; email: string }[];
+  bcc: { name: string; email: string }[];
 }) {
-  const to = opts.recipients.filter((r) => r.email).map((r) => r.email);
-  if (!to.length) return;
+  const addresses = (list: { email: string }[]) => list.filter((r) => r.email).map((r) => r.email);
+  const to = addresses(opts.to);
+  const cc = addresses(opts.cc);
+  if (!to.length && !cc.length) return;
   await sendMail({
-    to,
+    // With nobody holding the work yet, the people copied become the ones addressed:
+    // a message with only a Cc line reaches everyone it should and looks like it was
+    // meant for nobody.
+    to: to.length ? to : cc,
+    cc: to.length ? cc : undefined,
+    bcc: addresses(opts.bcc),
     from: opts.from,
     subject: `${ref(opts.request)} — follow-up from ${opts.from.name}`,
     blocks: {
