@@ -52,7 +52,7 @@ export type FollowUpRecipients = {
 };
 
 /** Portal settings an admin can change without a deploy. */
-export type PortalSettings = { clientFollowUpCc: string[] };
+export type PortalSettings = { clientFollowUpTo: string[]; clientFollowUpCc: string[]; clientFollowUpBcc: string[] };
 
 export type LoginCredentials = { email: string; password: string };
 export type ChangePasswordRequest = { current: string; next: string; confirm: string };

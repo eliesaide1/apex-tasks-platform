@@ -12,7 +12,7 @@ import { parse } from "../Common/validation";
 import { logActivity, notify } from "../Common/activity";
 import { mailClientFollowUp, mailRequestRaised } from "../Common/mail";
 import { approversFor } from "../Tasks/ApprovalService";
-import { clientFollowUpCc } from "../Core/SettingsService";
+import { getSettings } from "../Core/SettingsService";
 import { getProjectTeam } from "../Tasks/ProjectTeam";
 
 /** The client this account belongs to, or a refusal that says what is wrong. */
@@ -181,12 +181,12 @@ type Addressee = { id: string; name: string; email: string };
  * goes out both come from here, so the two cannot drift.
  */
 export async function recipientsFor(requestId: unknown): Promise<{ to: Addressee[]; cc: Addressee[]; bcc: Addressee[] }> {
-  const [approvers, assigneeIds, standingCc] = await Promise.all([
+  const [approvers, assigneeIds, settings] = await Promise.all([
     User.find({ active: true, canApproveRequests: true }).select("name email").lean(),
     Task.find({ request: requestId, assignee: { $ne: null } }).distinct("assignee"),
-    // Addresses an admin has asked to be copied on all of these — a shared mailbox,
-    // usually, which belongs to nobody and so cannot be found from the request itself.
-    clientFollowUpCc(),
+    // Standing instructions from Admin → Settings: addresses that should be on every one
+    // of these, which cannot be found from the request because they belong to nobody.
+    getSettings(),
   ]);
   const holders = assigneeIds.length ? await User.find({ _id: { $in: assigneeIds }, active: true }).select("name email").lean() : [];
   const person = (u: { _id: unknown; name: string; email: string }) => ({ id: String(u._id), name: u.name, email: u.email });
@@ -195,15 +195,22 @@ export async function recipientsFor(requestId: unknown): Promise<{ to: Addressee
   const addressed = new Set(to.map((p) => p.id));
   const cc = approvers.filter((u) => u.email && !addressed.has(String(u._id))).map(person);
 
-  // A configured address that is already on the message as somebody's account is left
-  // alone: the same mailbox listed twice is one copy and two lines of confusion.
+  // A configured address already on the message as somebody's account is left alone: the
+  // same mailbox listed twice is one copy and two lines of confusion.
+  const bcc: Addressee[] = [];
   const already = new Set([...to, ...cc].map((p) => p.email.toLowerCase()));
-  for (const email of standingCc) {
-    if (already.has(email.toLowerCase())) continue;
-    already.add(email.toLowerCase());
-    cc.push({ id: `cc:${email}`, name: "", email });
-  }
-  return { to, cc, bcc: [] };
+  const addTo = (line: Addressee[], list: string[]) => {
+    for (const email of list) {
+      const key = email.toLowerCase();
+      if (already.has(key)) continue;
+      already.add(key);
+      line.push({ id: `set:${email}`, name: "", email });
+    }
+  };
+  addTo(to, settings.clientFollowUpTo);
+  addTo(cc, settings.clientFollowUpCc);
+  addTo(bcc, settings.clientFollowUpBcc);
+  return { to, cc, bcc };
 }
 
 const followUpSchema = z.object({
@@ -238,7 +245,7 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
   const link = `/tasks/${request.number}`;
   // Only the ones that are accounts: a standing copy is a mailbox, with nobody behind it
   // to open a notification.
-  for (const p of recipients.filter((x) => !x.id.startsWith("cc:"))) {
+  for (const p of recipients.filter((x) => !x.id.startsWith("set:"))) {
     await notify({ user: p.id, actor: user.id, title: `Follow-up from ${user.name} on #${request.number}`, body: request.title, link });
   }
   await logActivity({

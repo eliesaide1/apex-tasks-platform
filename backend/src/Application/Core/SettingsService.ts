@@ -8,50 +8,59 @@ import { Setting, type UserDoc } from "../../Model";
 import { parse } from "../Common/validation";
 import { logActivity } from "../Common/activity";
 
-const CLIENT_FOLLOW_UP_CC = "clientFollowUpCc";
+const KEYS = ["clientFollowUpTo", "clientFollowUpCc", "clientFollowUpBcc"] as const;
 
+const addresses = z
+  .array(z.string().trim().toLowerCase().pipe(z.email("Enter valid email addresses.")))
+  .max(10, "Ten addresses is plenty.")
+  .default([]);
+
+/**
+ * Who a client follow-up reaches, on top of the people the request already reaches by
+ * itself — whoever holds the work, and the approvers.
+ *
+ * Added to those rather than replacing them: an address here is a standing instruction,
+ * while the assignee and the approvers are facts about this particular request, and a
+ * list that could silently drop the person doing the work would be a worse tool than no
+ * list at all. Taking somebody off a line is done by changing who holds the request.
+ */
 const settingsSchema = z.object({
-  /**
-   * Addresses copied on every client follow-up, on top of the people the request already
-   * reaches. For a shared mailbox that should see client traffic without being somebody's
-   * account — the account holders are found from the request itself.
-   */
-  clientFollowUpCc: z
-    .array(z.string().trim().toLowerCase().pipe(z.email("Enter valid email addresses.")))
-    .max(10, "Ten addresses is plenty.")
-    .default([]),
+  clientFollowUpTo: addresses,
+  clientFollowUpCc: addresses,
+  clientFollowUpBcc: addresses,
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
 
 /** Every setting, with its default where none has been saved. */
 export async function getSettings(): Promise<Settings> {
-  const rows = await Setting.find({ key: { $in: [CLIENT_FOLLOW_UP_CC] } }).lean();
+  const rows = await Setting.find({ key: { $in: [...KEYS] } }).lean();
   const byKey = new Map(rows.map((r) => [r.key, r.value]));
-  return {
-    clientFollowUpCc: Array.isArray(byKey.get(CLIENT_FOLLOW_UP_CC)) ? (byKey.get(CLIENT_FOLLOW_UP_CC) as string[]) : [],
-  };
-}
-
-/** Just the addresses, for the callers that only need those. */
-export async function clientFollowUpCc(): Promise<string[]> {
-  return (await getSettings()).clientFollowUpCc;
+  const list = (key: string) => (Array.isArray(byKey.get(key)) ? (byKey.get(key) as string[]) : []);
+  return { clientFollowUpTo: list("clientFollowUpTo"), clientFollowUpCc: list("clientFollowUpCc"), clientFollowUpBcc: list("clientFollowUpBcc") };
 }
 
 export async function updateSettings(user: UserDoc, input: unknown) {
   const body = parse(settingsSchema, input);
-  // Addresses are deduplicated: the same mailbox twice is one copy and a confusing list.
-  const cc = [...new Set(body.clientFollowUpCc)];
-  await Setting.findOneAndUpdate({ key: CLIENT_FOLLOW_UP_CC }, { value: cc }, { upsert: true });
+  // Deduplicated within a line, and across them in the order To, Cc, Bcc: the same
+  // mailbox named twice is one copy, and the more open line is the honest one to keep.
+  const seen = new Set<string>();
+  const clean = (list: string[]) => list.filter((a) => !seen.has(a) && seen.add(a));
+  const next: Settings = {
+    clientFollowUpTo: clean(body.clientFollowUpTo),
+    clientFollowUpCc: clean(body.clientFollowUpCc),
+    clientFollowUpBcc: clean(body.clientFollowUpBcc),
+  };
+  for (const key of KEYS) await Setting.findOneAndUpdate({ key }, { value: next[key] }, { upsert: true });
+
+  const described = KEYS.map((k) => `${k.replace("clientFollowUp", "").toLowerCase()}: ${next[k].join(", ") || "nobody"}`).join("; ");
   await logActivity({
     actor: user.id,
     entity: "Setting",
-    entityId: CLIENT_FOLLOW_UP_CC,
+    entityId: "clientFollowUp",
     action: "updated",
-    summary: cc.length
-      ? `set the client follow-up copies to ${cc.join(", ")}`
-      : "removed every standing copy on client follow-ups",
+    summary: `set who else client follow-ups reach — ${described}`,
     link: "/admin/settings",
   });
-  return { clientFollowUpCc: cc };
+  return next;
 }
