@@ -19,7 +19,7 @@ import { AP_TaskLegend } from "@/components/AP_TaskLegend";
 import { AP_Chevron } from "@/components/AP_Chevron";
 import { AP_TreeToggle } from "@/components/AP_TreeToggle";
 
-type View = "project" | "person" | "status";
+type View = "client" | "project" | "person" | "status";
 type Group = { key: string; label: string; code?: string; color?: string; avatar?: { name: string; src: string | null }; requests: TreeRequest[] };
 
 export default function TasksScreen() {
@@ -28,7 +28,8 @@ export default function TasksScreen() {
   const { users } = useLookups();
   const [params, setParams] = useSearchParams();
   const viewParam = params.get("view");
-  const view: View = viewParam === "person" || viewParam === "status" ? viewParam : "project";
+  // Client is the default: whose work it is comes before which team does it.
+  const view: View = viewParam === "person" || viewParam === "status" || viewParam === "project" ? viewParam : "client";
   const seeAll = user.permissions.canSeeAllTasks;
   const person = seeAll ? (params.get("person") ?? "all") : "me";
   const show = params.get("show") ?? "open";
@@ -79,8 +80,9 @@ export default function TasksScreen() {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           <label className="flex items-center gap-2">
             <span className="text-slate-500">View by</span>
-            <AP_Select value={view} onChange={(e) => set({ view: e.target.value === "project" ? "" : e.target.value })} className="w-auto py-1.5">
-              <option value="project">Project</option>
+            <AP_Select value={view} onChange={(e) => set({ view: e.target.value === "client" ? "" : e.target.value })} className="w-auto py-1.5">
+              <option value="client">Client</option>
+              <option value="project">Department</option>
               <option value="person">Person</option>
               <option value="status">Status</option>
             </AP_Select>
@@ -201,7 +203,7 @@ function Counts({ requests, tasks }: { requests: number; tasks: number }) {
   );
 }
 
-/** Requests grouped by project / person / status, each request expandable to its tasks. */
+/** Requests grouped by client / department / person / status, each expandable to its tasks. */
 function GroupTree({ requests, view, now }: { requests: (TreeRequest & { doneHidden?: number })[]; view: View; now: Date }) {
   return (
     <ul className="mt-1 ml-2 border-l border-dotted border-slate-300 pl-4">
@@ -232,6 +234,7 @@ function GroupTree({ requests, view, now }: { requests: (TreeRequest & { doneHid
                   r={r}
                   now={now}
                   showProject={view !== "project"}
+                  showClient={view !== "client"}
                   doneHidden={(r as { doneHidden?: number }).doneHidden ?? 0}
                 />
               ))}
@@ -251,7 +254,12 @@ function groupRequests(requests: TreeRequest[], view: View): Group[] {
   };
 
   for (const r of requests) {
-    if (view === "project") {
+    if (view === "client") {
+      // Requests raised before clients existed group under one heading rather than each
+      // becoming its own nameless group — the list is then a to-do, not a mess.
+      const c = r.client;
+      add(c?.id ?? "unassigned", () => (c ? { key: c.id, label: c.name, color: c.color ?? undefined } : { key: "unassigned", label: "No client yet" }), r);
+    } else if (view === "project") {
       add(r.project.id, () => ({ key: r.project.id, label: r.project.name, code: r.project.code, color: r.project.color }), r);
     } else if (view === "status") {
       add(r.status, () => ({ key: r.status, label: REQUEST_STATUS_LABELS[r.status as RequestStatus] ?? r.status }), r);

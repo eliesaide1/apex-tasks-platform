@@ -17,11 +17,14 @@ export function AP_RequestTreeNode({
   r,
   now,
   showProject,
+  showClient = true,
   doneHidden = 0,
 }: {
   r: TreeRequest;
   now: Date;
   showProject: boolean;
+  /** Off when the tree is already grouped by client, where the name would repeat. */
+  showClient?: boolean;
   /** Done tasks left out of the list (the tree only shows what is still to do). */
   doneHidden?: number;
 }) {
@@ -52,7 +55,7 @@ export function AP_RequestTreeNode({
           )}
           {/* Whose work it is. Shown to everybody — managing the client list is the
               admins', but reading a request without knowing who it is for is guesswork. */}
-          {r.client && (
+          {showClient && r.client && (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
               <span className="size-2 rounded-full" style={{ background: r.client.color ?? "#94a3b8" }} aria-hidden="true" />
               {r.client.name}
