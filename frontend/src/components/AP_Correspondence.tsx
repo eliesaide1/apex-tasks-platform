@@ -68,6 +68,7 @@ export function AP_Correspondence({ number, client, messages }: { number: number
           fetchFiles={GetRequestFiles}
           fileUrl={MessageFileUrl}
           emptyText="Nothing has been sent either way yet."
+          side="apex"
         />
       </div>
       <form

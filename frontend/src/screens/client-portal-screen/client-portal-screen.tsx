@@ -171,6 +171,7 @@ function RequestDetail({ r }: { r: PortalRequest }) {
         fetchFiles={GetClientRequestFiles}
         fileUrl={ClientMessageFileUrl}
         emptyText="Nothing has been sent either way yet."
+        side="client"
       />
 
       {r.approval === "PENDING" ? (

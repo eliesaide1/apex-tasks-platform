@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Paperclip, Search } from "lucide-react";
 import type { RequestFile, Thread, ThreadMessage } from "@/Shared/Types";
-import { formatAge } from "@/Shared/format";
+import { formatAge, formatDateTime } from "@/Shared/format";
 import { formatBytes } from "./AP_Attachments";
 import { AP_Button } from "./AP_Button";
 import { AP_Input } from "./AP_Input";
@@ -31,12 +31,19 @@ export function AP_Thread({
   fetchFiles,
   fileUrl,
   emptyText,
+  side,
 }: {
   number: number;
   fetchThread: (number: number, skip: number, limit: number) => Promise<Thread>;
   fetchFiles: (number: number) => Promise<{ files: RequestFile[] }>;
   fileUrl: (messageId: string, fileId: string) => string;
   emptyText: string;
+  /**
+   * Which end of the conversation is reading. The same message is sent by one side and
+   * received by the other, and a trail that says "sent" to both is no use for settling
+   * who was waiting on whom.
+   */
+  side: "apex" | "client";
 }) {
   const [tab, setTab] = useState<"messages" | "files">("messages");
   const [shown, setShown] = useState(PAGE);
@@ -70,7 +77,7 @@ export function AP_Thread({
           <>
             <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
               {messages.map((m) => (
-                <Row key={m.id} m={m} fileUrl={fileUrl} />
+                <Row key={m.id} m={m} fileUrl={fileUrl} side={side} />
               ))}
             </ul>
             {total > messages.length && (
@@ -109,8 +116,19 @@ function Tab({ active, onClick, label }: { active: boolean; onClick: () => void;
 }
 
 /** One message: a line you can scan, and the letter underneath when you want it. */
-function Row({ m, fileUrl }: { m: ThreadMessage; fileUrl: (messageId: string, fileId: string) => string }) {
+function Row({
+  m,
+  fileUrl,
+  side,
+}: {
+  m: ThreadMessage;
+  fileUrl: (messageId: string, fileId: string) => string;
+  side: "apex" | "client";
+}) {
   const [open, setOpen] = useState(false);
+  // Whether this one left or arrived, from where the reader is standing.
+  const fromApex = m.kind === "APEX_REPLY";
+  const outgoing = side === "apex" ? fromApex : !fromApex;
   // The first words, with the greeting skipped — every letter starts "Dear Sirs," and a
   // list of them all saying that identifies nothing.
   const preview = m.body
@@ -129,7 +147,9 @@ function Row({ m, fileUrl }: { m: ThreadMessage; fileUrl: (messageId: string, fi
           <span className="flex flex-wrap items-center gap-2">
             <AP_MessageKind kind={m.kind} />
             <span className="text-xs font-semibold text-slate-800">{m.author}</span>
-            <span className="text-xs text-slate-400">{formatAge(m.createdAt)}</span>
+            <span className="text-xs text-slate-400" title={formatDateTime(m.createdAt)}>
+              {outgoing ? "Sent" : "Received"} {formatDateTime(m.createdAt)}
+            </span>
             {m.attachments.length > 0 && (
               <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                 <Paperclip className="size-3" />
@@ -142,6 +162,11 @@ function Row({ m, fileUrl }: { m: ThreadMessage; fileUrl: (messageId: string, fi
       </button>
       {open && (
         <div className="border-t border-slate-100 bg-slate-50/50 px-3 py-3">
+          {/* The audit line: who, which way, and exactly when. */}
+          <p className="mb-2 text-[11px] text-slate-500">
+            <span className="font-semibold">{outgoing ? "Sent" : "Received"}</span> {formatDateTime(m.createdAt)} · {formatAge(m.createdAt)} ·{" "}
+            {outgoing ? "by" : "from"} {m.author}
+          </p>
           <AP_MessageBody body={m.body} />
           {m.sentTo.length > 0 && (
             <p className="mt-2 text-[11px] text-slate-400">
@@ -210,6 +235,7 @@ function Files({
             </a>
             <span className="hidden shrink-0 text-xs text-slate-500 sm:block">{messageKindLabel(f.kind)}</span>
             <span className="hidden shrink-0 text-xs text-slate-400 md:block">{f.author}</span>
+            <span className="hidden shrink-0 text-xs text-slate-400 lg:block">{formatDateTime(f.at)}</span>
             <span className="shrink-0 text-xs text-slate-400">{formatBytes(f.size)}</span>
           </li>
         ))}

@@ -61,3 +61,23 @@ export function formatShortDate(d: Date | string) {
   const date = typeof d === "string" ? new Date(d) : d;
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
+
+/**
+ * When something happened, to the minute, in the reader's own time zone.
+ *
+ * Correspondence is the one place "3 days ago" is not good enough: the question asked of
+ * a thread is when a client was answered and how long they waited, and that is settled by
+ * a clock rather than by a feeling. Local rather than UTC, because the person reading it
+ * is the person who has to say "we replied that afternoon".
+ */
+export function formatDateTime(d: Date | string) {
+  const date = typeof d === "string" ? new Date(d) : d;
+  return date.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
