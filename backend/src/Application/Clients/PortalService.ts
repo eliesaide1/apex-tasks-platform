@@ -306,7 +306,7 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
   const comment = await Comment.create({
     request: request._id,
     author: user._id,
-    body: message,
+    body,
     kind,
     sentTo: [...line(to, "TO"), ...line(cc, "CC"), ...line(bcc, "BCC")],
   });
