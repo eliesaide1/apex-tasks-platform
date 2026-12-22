@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Briefcase, CircleDot, Hourglass, Plus, Workflow } from "lucide-react";
 import { REQUEST_STATUSES, REQUEST_STATUS_LABELS, type RequestStatus } from "@/Shared/constants";
 import type { TreeRequest } from "@/Shared/Types";
+import { cn } from "@/Shared/format";
 import { useTaskTree } from "@/hooks/useTasks";
 import { useMe } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -28,8 +29,8 @@ export default function TasksScreen() {
   const { users } = useLookups();
   const [params, setParams] = useSearchParams();
   const viewParam = params.get("view");
-  // Client is the default: whose work it is comes before which team does it.
-  const view: View = viewParam === "person" || viewParam === "status" || viewParam === "project" ? viewParam : "client";
+  // Department leads, and nests the clients inside it — see GroupTree.
+  const view: View = viewParam === "person" || viewParam === "status" || viewParam === "client" ? viewParam : "project";
   const seeAll = user.permissions.canSeeAllTasks;
   const person = seeAll ? (params.get("person") ?? "all") : "me";
   const show = params.get("show") ?? "open";
@@ -80,9 +81,9 @@ export default function TasksScreen() {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           <label className="flex items-center gap-2">
             <span className="text-slate-500">View by</span>
-            <AP_Select value={view} onChange={(e) => set({ view: e.target.value === "client" ? "" : e.target.value })} className="w-auto py-1.5">
+            <AP_Select value={view} onChange={(e) => set({ view: e.target.value === "project" ? "" : e.target.value })} className="w-auto py-1.5">
+              <option value="project">Department → client</option>
               <option value="client">Client</option>
-              <option value="project">Department</option>
               <option value="person">Person</option>
               <option value="status">Status</option>
             </AP_Select>
@@ -203,44 +204,93 @@ function Counts({ requests, tasks }: { requests: number; tasks: number }) {
   );
 }
 
-/** Requests grouped by client / department / person / status, each expandable to its tasks. */
+/**
+ * The tree's middle layers. Grouping by department nests a second time — department,
+ * then client, then the requests — because those are two different questions about one
+ * request ("who does it" and "who is it for") and answering only one of them is what
+ * made the tree hard to read once there were forty requests in a department.
+ *
+ * Every other view stays one level deep: by client the department is already shown on
+ * each row, and by person or status a second layer would group by something the heading
+ * has nothing to do with.
+ */
 function GroupTree({ requests, view, now }: { requests: (TreeRequest & { doneHidden?: number })[]; view: View; now: Date }) {
   return (
     <ul className="mt-1 ml-2 border-l border-dotted border-slate-300 pl-4">
       {groupRequests(requests, view).map((g) => (
         <li key={g.key} className="py-0.5">
-          <details open className="group/grp">
-            <summary className="flex cursor-pointer list-none items-center gap-2 py-0.5 font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
-              <AP_Chevron className="group-open/grp:rotate-90" />
-              {g.avatar ? (
-                <AP_Avatar name={g.avatar.name} src={g.avatar.src} size={20} />
-              ) : view === "status" ? (
-                <CircleDot className="size-4 text-slate-500" />
-              ) : (
-                <span className="size-3 rounded-sm" style={{ background: g.color ?? "#087c73" }} />
-              )}
-              {g.label}
-              {g.code && (
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] leading-none font-bold tracking-wide text-slate-600 ring-1 ring-slate-200 ring-inset">
-                  {g.code}
-                </span>
-              )}
-              <span className="font-normal text-slate-500">[{g.requests.length}] request(s)</span>
-            </summary>
-            <ul className="ml-2 border-l border-dotted border-slate-300 pl-4">
-              {g.requests.map((r) => (
-                <AP_RequestTreeNode
-                  key={`${g.key}-${r.id}`}
-                  r={r}
-                  now={now}
-                  showProject={view !== "project"}
-                  showClient={view !== "client"}
-                  doneHidden={(r as { doneHidden?: number }).doneHidden ?? 0}
-                />
-              ))}
-            </ul>
-          </details>
+          <Branch group={g} view={view} level="grp">
+            {view === "project" ? (
+              <ul className="ml-2 border-l border-dotted border-slate-300 pl-4">
+                {groupRequests(g.requests, "client").map((c) => (
+                  <li key={c.key} className="py-0.5">
+                    <Branch group={c} view="client" level="sub">
+                      <RequestList requests={c.requests} now={now} showProject={false} showClient={false} />
+                    </Branch>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <RequestList requests={g.requests} now={now} showProject showClient={view !== "client"} />
+            )}
+          </Branch>
         </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One expandable heading: a department, a client, a person or a status. */
+function Branch({ group: g, view, level, children }: { group: Group; view: View; level: "grp" | "sub"; children: ReactNode }) {
+  const tasks = g.requests.reduce((n, r) => n + r.tasks.length, 0);
+  return (
+    <details open className={level === "grp" ? "group/grp" : "group/sub"}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 py-0.5 font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
+        <AP_Chevron className={level === "grp" ? "group-open/grp:rotate-90" : "group-open/sub:rotate-90"} />
+        {g.avatar ? (
+          <AP_Avatar name={g.avatar.name} src={g.avatar.src} size={20} />
+        ) : view === "status" ? (
+          <CircleDot className="size-4 text-slate-500" />
+        ) : (
+          <span className={cn("shrink-0", level === "sub" ? "size-2.5 rounded-full" : "size-3 rounded-sm")} style={{ background: g.color ?? "#087c73" }} />
+        )}
+        {g.label}
+        {g.code && (
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] leading-none font-bold tracking-wide text-slate-600 ring-1 ring-slate-200 ring-inset">
+            {g.code}
+          </span>
+        )}
+        <span className="font-normal text-slate-500">
+          [{g.requests.length}] request(s) · [{tasks}] task(s)
+        </span>
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+function RequestList({
+  requests,
+  now,
+  showProject,
+  showClient,
+}: {
+  requests: (TreeRequest & { doneHidden?: number })[];
+  now: Date;
+  showProject: boolean;
+  showClient: boolean;
+}) {
+  return (
+    <ul className="ml-2 border-l border-dotted border-slate-300 pl-4">
+      {requests.map((r) => (
+        <AP_RequestTreeNode
+          key={r.id}
+          r={r}
+          now={now}
+          showProject={showProject}
+          showClient={showClient}
+          doneHidden={(r as { doneHidden?: number }).doneHidden ?? 0}
+        />
       ))}
     </ul>
   );
