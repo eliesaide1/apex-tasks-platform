@@ -1,5 +1,5 @@
 // Dashboard data for the signed-in user.
-import { Activity, Announcement, Meeting, Task, User, type UserDoc } from "../../Model";
+import { Activity, Announcement, Meeting, Task, User, type UserDoc, STAFF } from "../../Model";
 import { canSeeAllTasks } from "../Common/permissions";
 import { addDays, convertWeeklySlot, formatRange, utcToZoned, weekStartMonday } from "../Shared/time";
 import { DAYS } from "../Shared/constants";
@@ -103,7 +103,7 @@ export async function getDashboard(user: UserDoc) {
 
 async function teamOverview(now: Date) {
   const [people, open] = await Promise.all([
-    User.find({ active: true }).sort({ name: 1 }).select("name title avatarUrl").lean(),
+    User.find({ active: true, ...STAFF }).sort({ name: 1 }).select("name title avatarUrl").lean(),
     Task.find({ status: { $ne: "DONE" }, assignee: { $ne: null } }).select("assignee status dueDate").lean(),
   ]);
   return people.map((p) => {

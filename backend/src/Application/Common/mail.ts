@@ -10,6 +10,7 @@
 //   a task that skips approval -> the person it landed on, straight away
 //   a request raised           -> its approvers (Gabriel or Elie)
 //   a request opened by one of them -> the other approvers, so nothing opens unseen
+//   a client follows up            -> the approvers and whoever holds the work
 //   a request is decided       -> its author, and its new owner on approval
 //
 // Every send is best-effort: an in-app Notification has already been written by the
@@ -325,6 +326,39 @@ export async function mailRequestStatusChanged(opts: {
         { label: "Now", value: opts.status },
       ],
       action: open(opts.request),
+    },
+  });
+}
+
+/**
+ * A client chasing one of their own requests.
+ *
+ * The first message in this portal that comes from outside Apex, which is why it is
+ * addressed the way a forwarded question is: to the two people answerable for delivery
+ * and to whoever is actually holding the work, with a reply going back to the client
+ * rather than into a shared mailbox nobody owns.
+ *
+ * Their address is not on our domain, so the From falls back to the shared mailbox on
+ * its own (see mailer.ts) and their name is said in the heading instead.
+ */
+export async function mailClientFollowUp(opts: {
+  request: RequestLike;
+  from: { name: string; email: string };
+  message: string;
+  recipients: { name: string; email: string }[];
+}) {
+  const to = opts.recipients.filter((r) => r.email).map((r) => r.email);
+  if (!to.length) return;
+  await sendMail({
+    to,
+    from: opts.from,
+    subject: `${ref(opts.request)} — follow-up from ${opts.from.name}`,
+    blocks: {
+      heading: `${opts.from.name} followed up on ${ref(opts.request)}`,
+      intro: opts.request.title,
+      quote: opts.message,
+      action: open(opts.request),
+      note: "Replying to this email answers the client directly. The message is also on the request.",
     },
   });
 }

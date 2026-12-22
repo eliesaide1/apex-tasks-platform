@@ -28,6 +28,9 @@ const userSchema = new Schema(
     // account's id and would otherwise survive the change unaffected.
     sessionsValidFrom: Date,
     manager: { type: ObjectId, ref: "User", default: null },
+    // Set only on CLIENT accounts: which client this person signs in on behalf of. It is
+    // the whole of their access — every request they can see is one filed against it.
+    client: { type: ObjectId, ref: "Client", default: null },
     department: { type: ObjectId, ref: "Department", default: null },
     // New-request approval. Flags rather than names, so the chain survives people
     // changing roles or leaving.
@@ -42,5 +45,17 @@ const userSchema = new Schema(
 );
 
 export const User = defineModel("User", userSchema);
+
+/**
+ * Everyone who works here. Spread into any query that lists people *as colleagues* —
+ * assignee pickers, the directory, the org chart, the schedule, workload, announcements.
+ *
+ * Client accounts are users so that they can sign in, and nothing more than that. Without
+ * this they would turn up as someone to assign a task to, someone to book a meeting with,
+ * and a face on the org chart, because every one of those lists is "the active users".
+ * Admin → Users deliberately does not use it: an account you cannot see is one you cannot
+ * manage.
+ */
+export const STAFF = { role: { $ne: "CLIENT" } } as const;
 
 export type UserDoc = HydratedDocument<InferSchemaType<typeof userSchema>>;

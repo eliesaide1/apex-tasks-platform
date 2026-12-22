@@ -1,9 +1,9 @@
 // Small reference lists every screen needs for dropdowns and avatars.
-import { Client, Department, Project, User } from "../../Model";
+import { Client, Department, Project, STAFF, User } from "../../Model";
 
 export async function getLookups() {
   const [users, departments, projects, clients] = await Promise.all([
-    User.find({ active: true }).sort({ name: 1 }).select("name title avatarUrl timezone department manager role weeklyCapacityMins"),
+    User.find({ active: true, ...STAFF }).sort({ name: 1 }).select("name title avatarUrl timezone department manager role weeklyCapacityMins"),
     Department.find().sort({ order: 1, name: 1 }).select("name color lead order"),
     Project.find().sort({ archived: 1, code: 1 }).select("code name color archived department"),
     // Everybody gets the client names: a request that does not say whose it is cannot be

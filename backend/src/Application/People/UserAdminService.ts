@@ -1,6 +1,6 @@
 // Account administration (admins only — enforced by the controller).
 import { z } from "zod";
-import { Department, User, type UserDoc } from "../../Model";
+import { Client, Department, User, type UserDoc } from "../../Model";
 import { isId } from "../../Infrastructure/Database/database";
 import { generateTemporaryPassword, hashPassword } from "../../Infrastructure/Security/password";
 import { HttpError, notFound } from "../Common/errors";
@@ -22,13 +22,19 @@ const accountSchema = z.object({
   manager: zRef,
   timezone: z.string().trim().min(1).refine(validZone, "Unknown time zone."),
   weeklyCapacityHours: z.coerce.number().min(0).max(80),
+  // Only meaningful on a CLIENT account, where it is the whole of their access.
+  client: zRef,
+}).refine((v) => v.role !== "CLIENT" || !!v.client, {
+  message: "Choose which client this person signs in for.",
+  path: ["client"],
 });
 
 /** Remaining active admins other than `userId`. */
 const otherActiveAdmins = (userId: string) => User.countDocuments({ role: "ADMIN", active: true, _id: { $ne: userId } });
 
-async function checkRefs(data: { department: string | null }) {
+async function checkRefs(data: { department: string | null; client?: string | null }) {
   if (data.department && !(await Department.exists({ _id: data.department }))) throw new HttpError(400, "Unknown team.");
+  if (data.client && !(await Client.exists({ _id: data.client }))) throw new HttpError(400, "Unknown client.");
 }
 
 export function listUsers() {
@@ -54,6 +60,7 @@ export async function createUser(actor: UserDoc, input: unknown) {
   const password = generateTemporaryPassword();
   const user = await User.create({
     ...data,
+    client: data.role === "CLIENT" ? data.client : null,
     weeklyCapacityMins: Math.round(weeklyCapacityHours * 60),
     passwordHash: await hashPassword(password),
     mustChangePassword: true,
@@ -85,7 +92,9 @@ export async function updateUser(actor: UserDoc, id: string, input: unknown) {
   }
 
   const roleChanged = user.role !== data.role;
-  Object.assign(user, data, { weeklyCapacityMins: Math.round(weeklyCapacityHours * 60) });
+  // Dropped the moment the account stops being a client's, so a demoted-then-promoted
+  // account cannot carry an outsider's access back in with it.
+  Object.assign(user, data, { weeklyCapacityMins: Math.round(weeklyCapacityHours * 60), client: data.role === "CLIENT" ? data.client : null });
   await user.save();
   await logActivity({
     actor: actor.id,

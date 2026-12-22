@@ -6,6 +6,13 @@ const idOf = (u: Who) => String(u.id ?? u._id);
 export const sameId = (a: Ref, b: Ref) => !!a && !!b && String(a) === String(b);
 
 export const isAdmin = (u: Who) => u.role === "ADMIN";
+/**
+ * Somebody outside Apex, signed in to follow their own requests. Every other check here
+ * asks for ADMIN or MANAGER, so a client fails all of them without being named in any —
+ * which is the point: a new role should be able to do nothing until it is let in
+ * somewhere on purpose.
+ */
+export const isClient = (u: Who) => u.role === "CLIENT";
 export const isManager = (u: Who) => u.role === "ADMIN" || u.role === "MANAGER";
 
 /**
@@ -48,5 +55,5 @@ export function canEditRequest(u: Who, _request?: unknown) {
 
 /** The flags the client uses to show/hide UI. */
 export function permissionsOf(u: Who) {
-  return { isAdmin: isAdmin(u), isManager: isManager(u), canSeeAllTasks: canSeeAllTasks(u), canManageTasks: canManageTasks(u) };
+  return { isAdmin: isAdmin(u), isManager: isManager(u), isClient: isClient(u), canSeeAllTasks: canSeeAllTasks(u), canManageTasks: canManageTasks(u) };
 }

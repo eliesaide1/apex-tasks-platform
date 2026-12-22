@@ -2,7 +2,7 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { User, type UserDoc } from "../../Model";
 import { HttpError } from "../../Application/Common/errors";
 import { SESSION_COOKIE, verifySession } from "../../Infrastructure/Security/session";
-import { isAdmin, isManager } from "../../Application/Common/permissions";
+import { isAdmin, isClient, isManager } from "../../Application/Common/permissions";
 
 declare module "express-serve-static-core" {
   interface Request {
@@ -57,6 +57,24 @@ function gate(check: (u: UserDoc) => boolean, message: string): RequestHandler {
       next();
     });
 }
+
+/**
+ * A client account reaches its own portal and nothing else.
+ *
+ * Written as one gate in front of every feature controller rather than a check inside
+ * each, because the question "can an outsider reach this?" then has one answer in one
+ * place instead of needing to be re-answered by every route added afterwards. Forgetting
+ * this gate is impossible; forgetting a per-route check is the normal outcome.
+ */
+export const confineClients: RequestHandler = (req, _res, next) => {
+  if (req.user && isClient(req.user) && !req.path.startsWith("/client/")) {
+    return next(new HttpError(403, "This is not available on a client account.", "FORBIDDEN"));
+  }
+  next();
+};
+
+/** Staff only: refuses client accounts even where the route is otherwise open to all. */
+export const requireStaff = gate((u) => !isClient(u), "Staff only.");
 
 export const requireManager = gate(isManager, "Managers only.");
 export const requireAdmin = gate(isAdmin, "Admins only.");

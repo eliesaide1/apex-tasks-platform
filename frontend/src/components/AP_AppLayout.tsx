@@ -1,8 +1,8 @@
-import { Link, Outlet, ScrollRestoration } from "react-router";
+import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { GetUnreadCount } from "@/Shared/SharedService";
-import { NAV, inFunction, type NavAccess } from "@/Shared/Navigation";
+import { CLIENT_NAV, NAV, inFunction, type NavAccess } from "@/Shared/Navigation";
 import { zoneLabel } from "@/Shared/time";
 import { allowed, useMe } from "@/hooks/useAuth";
 import { useLookups } from "@/hooks/useLookups";
@@ -13,6 +13,7 @@ import { AP_UserMenu } from "./AP_UserMenu";
 /** Signed-in page frame: sidebar, top bar (back, time zone, notifications, user menu) and the screen. */
 export function AP_AppLayout() {
   const user = useMe();
+  const location = useLocation();
   const { data: unread = 0 } = useQuery({
     queryKey: ["notifications", "unread"],
     queryFn: GetUnreadCount,
@@ -32,9 +33,17 @@ export function AP_AppLayout() {
     return allowed(user, access);
   };
 
-  const sections = NAV.map((s) => ({ ...s, items: s.items.filter((i) => canSee(i.access)) })).filter(
-    (s) => s.items.length > 0,
-  );
+  const sections = user.permissions.isClient
+    ? CLIENT_NAV
+    : NAV.map((s) => ({ ...s, items: s.items.filter((i) => canSee(i.access)) })).filter((s) => s.items.length > 0);
+
+  // A client typing another URL lands back in their portal rather than on a screen that
+  // renders empty and then fails its first request. The server refuses them regardless —
+  // this is so the refusal is never what they see.
+  const clientElsewhere =
+    user.permissions.isClient && !location.pathname.startsWith("/portal") && location.pathname !== "/account";
+
+  if (clientElsewhere) return <Navigate to="/portal" replace />;
 
   return (
     <div className="min-h-screen">

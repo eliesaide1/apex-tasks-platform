@@ -5,7 +5,7 @@
 // only go to that department's people (the manager and the department's members).
 // Except for the admins, people only see the projects of their own department.
 import type { Types } from "mongoose";
-import { Department, Project, Request, User, type UserDoc } from "../../Model";
+import { Department, Project, Request, User, type UserDoc, STAFF } from "../../Model";
 import { canSeeAllTasks } from "../Common/permissions";
 import { badRequest, notFound } from "../Common/errors";
 import { isId } from "../../Infrastructure/Database/database";
@@ -32,7 +32,7 @@ export async function getProjectTeam(projectId: string): Promise<ProjectTeam> {
   const project = await Project.findById(projectId).select("department").lean();
   if (!project) throw notFound("Project not found");
 
-  const people = await User.find({ active: true }).select("name title avatarUrl manager department").sort({ name: 1 }).lean();
+  const people = await User.find({ active: true, ...STAFF }).select("name title avatarUrl manager department").sort({ name: 1 }).lean();
   const dept = project.department ? await Department.findById(project.department).select("name lead").lean() : null;
 
   // No team (or no manager) on the project: anyone can be picked.

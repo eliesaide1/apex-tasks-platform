@@ -6,12 +6,13 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { config } from "../Infrastructure/Config/config";
 import { apiNotFound, errorHandler } from "./Middleware/errorHandler";
-import { loadUser, requireAuth } from "./Middleware/auth";
+import { confineClients, loadUser, requireAuth } from "./Middleware/auth";
 import { requireAppHeader } from "./Middleware/csrf";
 import { authController } from "./AuthController";
 import { coreController } from "./CoreController";
 import { tasksController } from "./TasksController";
 import { clientsController } from "./ClientsController";
+import { clientPortalController } from "./ClientPortalController";
 import { peopleController } from "./PeopleController";
 import { scheduleController } from "./ScheduleController";
 import { reportsController } from "./ReportsController";
@@ -55,6 +56,10 @@ export function createApp() {
   app.use("/api", loadUser, requireAppHeader);
   app.use("/api", authController); // /auth/* handles its own auth rules
   app.use("/api", requireAuth);
+  // A client account reaches its own portal and stops there. Mounted ahead of every
+  // feature controller so a route added later is refused by default rather than by
+  // somebody remembering to refuse it.
+  app.use("/api", clientPortalController, confineClients);
   app.use("/api", coreController, tasksController, clientsController, peopleController, scheduleController, reportsController, salesController, marketingController);
   app.use("/api", apiNotFound);
 

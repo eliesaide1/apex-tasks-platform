@@ -7,7 +7,7 @@ import { AP_Badge } from "./AP_Badge";
 import { AP_Card } from "./AP_Card";
 import { AP_DeptCode } from "./AP_DeptCode";
 
-const roleTone = { ADMIN: "purple", MANAGER: "blue", MEMBER: "slate" } as const;
+const roleTone = { ADMIN: "purple", MANAGER: "blue", MEMBER: "slate", CLIENT: "amber" } as const;
 
 /** Accounts list for admins: role, status (active / temporary password / deactivated) and last sign-in. */
 export function AP_AdminUsersTable({ users }: { users: AdminUser[] }) {

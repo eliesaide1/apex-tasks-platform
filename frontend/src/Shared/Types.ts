@@ -7,7 +7,7 @@ export type SessionUser = {
   email: string;
   name: string;
   title: string;
-  role: "ADMIN" | "MANAGER" | "MEMBER";
+  role: "ADMIN" | "MANAGER" | "MEMBER" | "CLIENT";
   avatarUrl: string | null;
   timezone: string;
   mustChangePassword: boolean;
@@ -20,7 +20,25 @@ export type SessionUser = {
   /** Own tasks post straight away. */
   skipsTaskApproval: boolean;
   department: string | null;
-  permissions: { isAdmin: boolean; isManager: boolean; canSeeAllTasks: boolean; canManageTasks: boolean };
+  /** Set only on a client account: the client they sign in for. */
+  client: string | null;
+  permissions: { isAdmin: boolean; isManager: boolean; isClient: boolean; canSeeAllTasks: boolean; canManageTasks: boolean };
+};
+
+/** One of the client's own requests, as their portal shows it. */
+export type PortalRequest = {
+  number: number;
+  title: string;
+  description: string | null;
+  stage: string;
+  status: string;
+  priority: string;
+  dueDate: string | null;
+  createdAt: string;
+  closedAt: string | null;
+  tasksDone: number;
+  tasksTotal: number;
+  followUps: { body: string; createdAt: string }[];
 };
 
 export type LoginCredentials = { email: string; password: string };
@@ -295,7 +313,7 @@ export type Person = {
   email: string;
   name: string;
   title: string;
-  role: "ADMIN" | "MANAGER" | "MEMBER";
+  role: "ADMIN" | "MANAGER" | "MEMBER" | "CLIENT";
   avatarUrl?: string | null;
   phone?: string | null;
   whatsapp?: string | null;
@@ -346,7 +364,7 @@ export type TeamResponse = {
 };
 
 export type AdminUser = Person & { department: { id: string; name: string } | null; manager?: string | null };
-export type AccountUser = Person & { department: string | null; manager: string | null };
+export type AccountUser = Person & { department: string | null; manager: string | null; client: string | null };
 export type CreatedAccount = { user: AdminUser; tempPassword: string };
 
 // ───────────────────────────── Schedule ─────────────────────────────

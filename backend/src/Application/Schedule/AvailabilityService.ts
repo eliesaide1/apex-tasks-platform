@@ -1,6 +1,6 @@
 // Weekly availability windows: each person edits their own; managers edit anyone's.
 import { z } from "zod";
-import { Availability, User, type UserDoc } from "../../Model";
+import { Availability, User, type UserDoc, STAFF } from "../../Model";
 import { isId } from "../../Infrastructure/Database/database";
 import { badRequest, forbidden, notFound } from "../Common/errors";
 import { parse } from "../Common/validation";
@@ -23,7 +23,7 @@ export async function getAvailability(user: UserDoc, userParam: string) {
   const target = await User.findById(userId).select("name title avatarUrl timezone");
   if (!target) throw notFound("Person not found.");
   const windows = await Availability.find({ user: userId }).sort({ dayOfWeek: 1, startMinute: 1 });
-  const team = isManager(user) ? await User.find({ active: true }).sort({ name: 1 }).select("name") : [];
+  const team = isManager(user) ? await User.find({ active: true, ...STAFF }).sort({ name: 1 }).select("name") : [];
   return {
     user: target,
     zoneLabel: zoneOptions([target]).find((z) => z.value === target.timezone)?.label ?? target.timezone,

@@ -9,6 +9,7 @@ import { AP_Input } from "./AP_Input";
 import { AP_LinkButton } from "./AP_LinkButton";
 import { AP_Select } from "./AP_Select";
 import { useDeptCodes } from "@/hooks/useDeptCodes";
+import { useState } from "react";
 
 export type AccountValues = {
   name: string;
@@ -19,6 +20,8 @@ export type AccountValues = {
   manager: string;
   timezone: string;
   weeklyCapacityHours: number;
+  /** Which client this person signs in for. Only meaningful on a Client account. */
+  client?: string;
 };
 
 /** Create / edit an account (admins): name, email, title, role, team, manager, zone, capacity. */
@@ -39,7 +42,10 @@ export function AP_AccountForm({
   onSubmit: (body: Record<string, unknown>) => void;
 }) {
   const { labelOf } = useDeptCodes();
-  const { users, departments } = useLookups();
+  const { users, departments, clients } = useLookups();
+  // Which client an account signs in for only exists on a Client account, so the field
+  // follows the role rather than sitting there confusing everyone else.
+  const [role, setRole] = useState(values.role);
   const zones = TIMEZONES.includes(values.timezone) ? TIMEZONES : [values.timezone, ...TIMEZONES];
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -60,8 +66,8 @@ export function AP_AccountForm({
           <AP_Field label="Job title" hint="e.g. CEO, COO, CTO, Social Media Manager">
             <AP_Input name="title" defaultValue={values.title} required />
           </AP_Field>
-          <AP_Field label="Access role" hint="Admin: everything. Manager: assign tasks, edit schedules and teams. Member: own work.">
-            <AP_Select name="role" defaultValue={values.role}>
+          <AP_Field label="Access role" hint="Admin: everything. Manager: assign tasks, schedules and teams. Member: own work. Client: only their own requests.">
+            <AP_Select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
               {ROLES.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABELS[r]}
@@ -69,6 +75,22 @@ export function AP_AccountForm({
               ))}
             </AP_Select>
           </AP_Field>
+          {role === "CLIENT" && (
+            <AP_Field label="Signs in for" hint="They see this client's requests, and nothing else in the portal.">
+              <AP_Select name="client" defaultValue={values.client ?? ""} required>
+                <option value="" disabled>
+                  Choose a client…
+                </option>
+                {clients
+                  .filter((c) => !c.archived || c.id === values.client)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </AP_Select>
+            </AP_Field>
+          )}
           <AP_Field label="Team">
             <AP_Select name="department" defaultValue={values.department}>
               <option value="">— No team</option>

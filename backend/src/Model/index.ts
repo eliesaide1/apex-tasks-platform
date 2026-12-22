@@ -1,6 +1,6 @@
 // Model layer: MongoDB collections (Mongoose schemas), one file per entity.
 // Enum-like string values are listed in Application/Shared/constants.ts.
-export { User, type UserDoc } from "./User";
+export { User, STAFF, type UserDoc } from "./User";
 export { Department } from "./Department";
 export { Availability } from "./Availability";
 export { Meeting } from "./Meeting";

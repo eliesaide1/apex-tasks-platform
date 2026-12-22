@@ -48,6 +48,7 @@ export default function AdminUserNewScreen() {
             manager: "",
             timezone: "Asia/Beirut",
             weeklyCapacityHours: 0,
+            client: "",
           }}
         />
       )}

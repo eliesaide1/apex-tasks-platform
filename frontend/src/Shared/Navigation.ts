@@ -24,6 +24,18 @@ export function inFunction(departmentName: string | null | undefined, access: "s
   return access === "sales" ? n.includes("sales") : n.includes("marketing") || n.includes("content");
 }
 
+/**
+ * What a client account sees. A separate list rather than `access: "client"` entries in
+ * NAV, because a client is not a member of staff with fewer items — they are somewhere
+ * else entirely, and a filter would quietly show them anything added to NAV later.
+ */
+export const CLIENT_NAV: NavSection[] = [
+  {
+    title: "My work with Apex",
+    items: [{ href: "/portal", label: "My requests", icon: "ListTree", access: "all" }],
+  },
+];
+
 export const NAV: NavSection[] = [
   {
     title: "Work",

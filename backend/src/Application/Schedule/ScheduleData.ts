@@ -1,5 +1,5 @@
 // Loads team + meetings from MongoDB and computes the week views in a display zone.
-import { Availability, Meeting, User } from "../../Model";
+import { Availability, Meeting, User, STAFF } from "../../Model";
 import { TIMEZONES } from "../Shared/constants";
 import { addDays, formatMinute, utcToZoned, zoneLabel } from "../Shared/time";
 import {
@@ -26,7 +26,7 @@ export type TeamMember = {
 /** Active people ordered by department then name, each with their availability windows. */
 export async function loadTeam(): Promise<TeamMember[]> {
   const [users, windows] = await Promise.all([
-    User.find({ active: true }).populate<{ department: { order: number } | null }>("department", "order").lean(),
+    User.find({ active: true, ...STAFF }).populate<{ department: { order: number } | null }>("department", "order").lean(),
     Availability.find().sort({ dayOfWeek: 1, startMinute: 1 }).lean(),
   ]);
   users.sort((a, b) => (a.department?.order ?? 99) - (b.department?.order ?? 99) || a.name.localeCompare(b.name));

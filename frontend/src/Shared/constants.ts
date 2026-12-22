@@ -1,12 +1,13 @@
 // Enum-like values (SQLite has no enums). Keep labels and colors next to the values
 // so every screen renders statuses the same way.
 
-export const ROLES = ["ADMIN", "MANAGER", "MEMBER"] as const;
+export const ROLES = ["ADMIN", "MANAGER", "MEMBER", "CLIENT"] as const;
 export type Role = (typeof ROLES)[number];
 export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: "Admin",
   MANAGER: "Manager",
   MEMBER: "Member",
+  CLIENT: "Client",
 };
 
 export const REQUEST_STATUSES = [

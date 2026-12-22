@@ -1,5 +1,5 @@
 // Shared helpers for the People feature: reporting-line checks, time zones, org chart rows.
-import { Department, User } from "../../Model";
+import { Department, User, STAFF } from "../../Model";
 
 /**
  * True if making `managerId` the manager of `userId` would create a cycle
@@ -43,7 +43,7 @@ export type OrgPerson = {
 /** Active people shaped for the org chart. */
 export async function loadOrgPeople(filter: { department?: string } = {}): Promise<OrgPerson[]> {
   const [users, depts] = await Promise.all([
-    User.find({ active: true, ...filter }).sort({ name: 1 }).select("name title avatarUrl manager department").lean(),
+    User.find({ active: true, ...STAFF, ...filter }).sort({ name: 1 }).select("name title avatarUrl manager department").lean(),
     Department.find().select("name color").lean(),
   ]);
   const deptById = new Map(depts.map((d) => [String(d._id), d]));

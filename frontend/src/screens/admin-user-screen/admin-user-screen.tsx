@@ -65,6 +65,7 @@ function EditAccount({ user }: { user: AccountUser }) {
         manager: user.manager ?? "",
         timezone: user.timezone,
         weeklyCapacityHours: user.weeklyCapacityMins / 60,
+        client: user.client ?? "",
       }}
     />
   );

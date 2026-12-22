@@ -1,7 +1,7 @@
 // Teams (departments): listing, detail, create/edit/delete and membership.
 import { Types } from "mongoose";
 import { z } from "zod";
-import { Department, Project, Task, User, type UserDoc } from "../../Model";
+import { Department, Project, Task, User, type UserDoc, STAFF } from "../../Model";
 import { isId } from "../../Infrastructure/Database/database";
 import { HttpError, notFound } from "../Common/errors";
 import { parse, zId, zRef } from "../Common/validation";
@@ -24,7 +24,7 @@ export async function listTeams(viewer: UserDoc) {
   const seeTasks = canSeeAllTasks(viewer);
   const [teams, members, unassigned] = await Promise.all([
     Department.find().sort({ order: 1, name: 1 }).populate("lead", "name title avatarUrl"),
-    User.find({ active: true, department: { $ne: null } }).sort({ name: 1 }).select("name avatarUrl department").lean(),
+    User.find({ active: true, ...STAFF, department: { $ne: null } }).sort({ name: 1 }).select("name avatarUrl department").lean(),
     User.countDocuments({ active: true, department: null }),
   ]);
   const openBy = await openTasksByUser(members.map((m) => m._id));

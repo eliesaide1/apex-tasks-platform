@@ -21,6 +21,8 @@ export const router = createBrowserRouter([
         errorElement: <RouteErrorScreen />,
         children: [
           { path: "account", lazy: screen(() => import("@/screens/account-screen/account-screen")) },
+          // The client portal. Everything else redirects here for a client account.
+          { path: "portal", lazy: screen(() => import("@/screens/client-portal-screen/client-portal-screen")) },
           { path: "forbidden", Component: ForbiddenScreen },
 
           // Dashboard & team-wide

@@ -1,6 +1,6 @@
 // Team-wide announcements. Writes are restricted to managers by the controller.
 import { z } from "zod";
-import { Announcement, Notification, User, type UserDoc } from "../../Model";
+import { Announcement, Notification, User, type UserDoc, STAFF } from "../../Model";
 import { notFound } from "../Common/errors";
 import { parse } from "../Common/validation";
 import { logActivity } from "../Common/activity";
@@ -19,7 +19,7 @@ export async function createAnnouncement(user: UserDoc, input: unknown) {
   const { title, body, pinned, notifyAll } = parse(schema, input);
   const a = await Announcement.create({ title, body, pinned, author: user._id });
   if (notifyAll) {
-    const people = await User.find({ active: true, _id: { $ne: user._id } }).select("_id");
+    const people = await User.find({ active: true, ...STAFF, _id: { $ne: user._id } }).select("_id");
     await Notification.insertMany(people.map((p) => ({ user: p._id, title: `Announcement: ${title}`, link: "/announcements" })));
   }
   await logActivity({ actor: user.id, entity: "Announcement", entityId: a.id, action: "created", summary: `posted "${title}"`, link: "/announcements" });

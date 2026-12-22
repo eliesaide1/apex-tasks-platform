@@ -20,6 +20,8 @@ export function sessionUser(u: UserDoc) {
     mustChangePassword: u.mustChangePassword,
     canApproveRequests: !!u.canApproveRequests,
     skipsRequestApproval: !!u.skipsRequestApproval,
+    // Which client a CLIENT account signs in for; null for everyone who works here.
+    client: u.client ? String(u.client) : null,
     canApproveTasks: !!u.canApproveTasks,
     skipsTaskApproval: !!u.skipsTaskApproval,
     department: u.department ? String(u.department) : null,

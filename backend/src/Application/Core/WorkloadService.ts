@@ -1,4 +1,4 @@
-import { Meeting, Request, Task, User, type UserDoc } from "../../Model";
+import { Meeting, Request, Task, User, type UserDoc, STAFF } from "../../Model";
 import { canSeeAllTasks } from "../Common/permissions";
 import { addDays, weekStartMonday } from "../Shared/time";
 import { parseDateInput } from "../Shared/format";
@@ -12,7 +12,7 @@ export async function getWorkload(user: UserDoc, week: string | null) {
 
   const [people, meetings, tasks] = await Promise.all([
     // Without full task access, people only see their own workload.
-    User.find(canSeeAllTasks(user) ? { active: true } : { _id: user._id }).populate("department", "name color order").select("name title avatarUrl weeklyCapacityMins department").lean(),
+    User.find(canSeeAllTasks(user) ? { active: true, ...STAFF } : { _id: user._id }).populate("department", "name color order").select("name title avatarUrl weeklyCapacityMins department").lean(),
     Meeting.find({
       $or: [
         { recurrence: "WEEKLY", $and: [{ $or: [{ validFrom: null }, { validFrom: { $lt: weekEnd } }] }, { $or: [{ validUntil: null }, { validUntil: { $gte: weekStart } }] }] },

@@ -33,6 +33,7 @@ import type {
   ProfileResponse,
   ProjectRow,
   ClientRow,
+  PortalRequest,
   ProjectTeam,
   RequestResponse,
   ScheduleData,
@@ -348,6 +349,11 @@ export const GetClients = async () => await get<{ clients: ClientRow[]; unassign
 export const CreateClient = (client: Body) => post<unknown>("/clients", client);
 export const UpdateClient = (id: string, client: Body) => patch<unknown>(`/clients/${id}`, client);
 export const DeleteClient = (id: string) => del<Ok>(`/clients/${id}`);
+
+// ── The client's own portal. The only endpoints a client account may call. ──
+export const GetMyRequests = async () => (await get<{ requests: PortalRequest[] }>("/client/requests")).requests;
+export const SendFollowUp = (number: number, message: string) =>
+  post<{ ok: true; sentTo: number }>(`/client/requests/${number}/follow-up`, { message });
 
 // ───────────────────────────── People & org chart ─────────────────────────────
 
