@@ -582,6 +582,14 @@ change, run `npm run build` in `frontend/` and commit `dist/` along with the sou
 otherwise the deployed app silently keeps serving the previous UI while the source says
 otherwise.
 
+**A commit that touches only `frontend/` does not deploy at all.** The service's root
+directory is `backend`, and Render auto-deploys a commit only when it changes something
+under that path — but the bundle the backend serves lives outside it. The failure is
+quiet and reads exactly like a broken cache: the push succeeds, the commit is on `main`,
+and the site keeps serving the previous bundle indefinitely. Either add a build filter in
+Render that includes `frontend/dist/**`, or bump `backend/package.json` in the same commit
+so the deploy has something in its root directory to notice.
+
 Other notes:
 
 - **Atlas network access** must allow the host's outbound IP, or `0.0.0.0/0` where it is
