@@ -14,16 +14,22 @@ import { AP_UserMenu } from "./AP_UserMenu";
 export function AP_AppLayout() {
   const user = useMe();
   const location = useLocation();
+  // A client account reaches its own portal and nothing else, which includes the things
+  // the frame itself asks for. Both of these are staff endpoints: left on, the first
+  // thing a client saw after signing in was the refusal, over their own requests.
+  const isClient = user.permissions.isClient;
   const { data: unread = 0 } = useQuery({
     queryKey: ["notifications", "unread"],
     queryFn: GetUnreadCount,
     refetchInterval: 60_000,
-    enabled: !user.mustChangePassword, // the API refuses everything until the password is changed
+    // The API refuses everything until a temporary password is changed, and refuses this
+    // one to clients always.
+    enabled: !user.mustChangePassword && !isClient,
   });
 
   // The department's name, resolved from the lookups the app already loads, so gating the
   // function-specific boards needs nothing extra from the session.
-  const { departments } = useLookups();
+  const { departments } = useLookups({ enabled: !isClient });
   const myDepartment = departments.find((d) => d.id === user.department)?.name ?? null;
 
   const canSee = (access: NavAccess) => {
@@ -33,15 +39,14 @@ export function AP_AppLayout() {
     return allowed(user, access);
   };
 
-  const sections = user.permissions.isClient
+  const sections = isClient
     ? CLIENT_NAV
     : NAV.map((s) => ({ ...s, items: s.items.filter((i) => canSee(i.access)) })).filter((s) => s.items.length > 0);
 
   // A client typing another URL lands back in their portal rather than on a screen that
   // renders empty and then fails its first request. The server refuses them regardless —
   // this is so the refusal is never what they see.
-  const clientElsewhere =
-    user.permissions.isClient && !location.pathname.startsWith("/portal") && location.pathname !== "/account";
+  const clientElsewhere = isClient && !location.pathname.startsWith("/portal") && location.pathname !== "/account";
 
   if (clientElsewhere) return <Navigate to="/portal" replace />;
 
@@ -56,18 +61,20 @@ export function AP_AppLayout() {
             <AP_BackButton />
             <span className="hidden truncate text-xs text-slate-500 md:block">Your time zone: {zoneLabel(user.timezone)}</span>
           </div>
-          <Link
-            to="/notifications"
-            className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100"
-            aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
-          >
-            <Bell className="size-5" />
-            {unread > 0 && (
-              <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] leading-4 font-bold text-white">
-                {unread > 99 ? "99+" : unread}
-              </span>
-            )}
-          </Link>
+          {!isClient && (
+            <Link
+              to="/notifications"
+              className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+              aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
+            >
+              <Bell className="size-5" />
+              {unread > 0 && (
+                <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] leading-4 font-bold text-white">
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              )}
+            </Link>
+          )}
           <AP_UserMenu />
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">

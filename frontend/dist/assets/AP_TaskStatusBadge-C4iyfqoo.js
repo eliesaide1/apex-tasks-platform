@@ -1,0 +1,1 @@
+import{j as o}from"./index-BSDtV0Xr.js";import{A as r}from"./AP_Badge-BKHlflkT.js";import{f as s}from"./constants-Dwc4uVKu.js";const a={TODO:"slate",IN_PROGRESS:"blue",BLOCKED:"red",DONE:"green"};function S({status:e}){const t=e;return o.jsx(r,{tone:a[t]??"slate",children:s[t]??e})}export{S as A};

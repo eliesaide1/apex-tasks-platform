@@ -42,9 +42,12 @@ export function AP_UserMenu() {
       </button>
       {open && (
         <div className="absolute right-0 z-30 mt-1 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg" onClick={() => setOpen(false)}>
+          {/* The directory is staff-only, so a client has no profile page to open. */}
+          {!user.permissions.isClient && (
           <Link to={`/people/${user.id}`} className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50">
             <UserRound className="size-4 text-slate-400" /> My profile
           </Link>
+          )}
           <Link to="/account" className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50">
             <KeyRound className="size-4 text-slate-400" /> Account & password
           </Link>
