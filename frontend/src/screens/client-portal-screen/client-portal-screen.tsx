@@ -1,7 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Plus, Send } from "lucide-react";
-import { CreateMyRequest, GetFollowUpRecipients, GetMyRequests, SendFollowUp } from "@/Shared/SharedService";
+import { ChevronRight, Paperclip, Plus, Send, X } from "lucide-react";
+import {
+  ClientMessageFileUrl,
+  CreateMyRequest,
+  GetFollowUpRecipients,
+  GetMyRequests,
+  SendFollowUp,
+  UploadClientMessageFile,
+} from "@/Shared/SharedService";
 import type { MessageKind, PortalRequest } from "@/Shared/Types";
 import { formatShortDate } from "@/Shared/format";
 import { useApiMutation } from "@/hooks/useApiMutation";
@@ -14,6 +21,7 @@ import { AP_Checkbox } from "@/components/AP_Checkbox";
 import { AP_EmptyState } from "@/components/AP_EmptyState";
 import { AP_Field } from "@/components/AP_Field";
 import { AP_Input } from "@/components/AP_Input";
+import { AP_MessageFiles } from "@/components/AP_MessageFiles";
 import { AP_Modal } from "@/components/AP_Modal";
 import { AP_PageHeader } from "@/components/AP_PageHeader";
 import { AP_QueryState } from "@/components/AP_QueryState";
@@ -32,6 +40,8 @@ const TONE: Record<string, "slate" | "blue" | "amber" | "green"> = {
 };
 
 const FROM_CLIENT = new Set<MessageKind>(["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER"]);
+/** Everything sent either way on a request — what the row counts and the modal lists. */
+const files = (r: PortalRequest) => r.followUps.reduce((n, m) => n + m.attachments.length, 0);
 const MESSAGE_LABEL: Record<MessageKind, string> = {
   NOTE: "Note",
   CLIENT_EMAIL: "You wrote",
@@ -105,6 +115,7 @@ function Rows({ requests, onOpen }: { requests: PortalRequest[]; onOpen: (n: num
                     {r.dueDate && <> · due {formatShortDate(r.dueDate)}</>}
                     {r.tasksTotal > 0 && <> · {r.tasksDone} of {r.tasksTotal} done</>}
                     {r.followUps.length > 0 && <> · {r.followUps.length} message{r.followUps.length === 1 ? "" : "s"}</>}
+                    {files(r) > 0 && <> · {files(r)} file{files(r) === 1 ? "" : "s"}</>}
                   </span>
                 </span>
                 {/* Said on the row, because "did anyone answer me?" is the question this
@@ -161,6 +172,7 @@ function RequestDetail({ r }: { r: PortalRequest }) {
                     {!mine && m.author ? ` — ${m.author}` : ""} · {formatShortDate(m.createdAt)}
                   </p>
                   <p className="mt-1 text-sm whitespace-pre-wrap text-slate-700">{m.body}</p>
+                  <AP_MessageFiles files={m.attachments} urlFor={(fileId) => ClientMessageFileUrl(m.id, fileId)} />
                 </li>
               );
             })}
@@ -180,13 +192,23 @@ function RequestDetail({ r }: { r: PortalRequest }) {
 function FollowUpForm({ number, hasHistory }: { number: number; hasHistory: boolean }) {
   const [text, setText] = useState("");
   const [reminder, setReminder] = useState(false);
+  const [picked, setPicked] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [sent, setSent] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const recipients = useQuery({ queryKey: ["client", "recipients", number], queryFn: () => GetFollowUpRecipients(number) });
   const send = useApiMutation((message: string) => SendFollowUp(number, message, reminder), {
     invalidate: [["client", "requests"]],
-    onSuccess: () => {
+    // Attached after the message exists: there is nothing to hang a file off until then.
+    onSuccess: async (res) => {
+      if (picked.length) {
+        setUploading(true);
+        for (const file of picked) await UploadClientMessageFile(res.messageId, file).catch(() => {});
+        setUploading(false);
+      }
       setText("");
       setReminder(false);
+      setPicked([]);
       setSent(true);
     },
   });
@@ -232,9 +254,35 @@ function FollowUpForm({ number, hasHistory }: { number: number; hasHistory: bool
           <AP_Checkbox label="I am chasing this — mark it as a reminder" checked={reminder} onChange={(e) => setReminder(e.target.checked)} />
         </div>
       )}
+      {picked.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {picked.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700">
+              <Paperclip className="size-3.5 text-slate-400" />
+              <span className="max-w-48 truncate">{f.name}</span>
+              <button type="button" onClick={() => setPicked(picked.filter((_, n) => n !== i))} aria-label={`Remove ${f.name}`}>
+                <X className="size-3.5 text-slate-400 hover:text-red-600" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="mt-3 flex items-center gap-3">
-        <AP_Button type="submit" size="sm" disabled={send.isPending || !text.trim()}>
-          <Send className="size-3.5" /> {send.isPending ? "Sending…" : "Send"}
+        <AP_Button type="submit" size="sm" disabled={send.isPending || uploading || !text.trim()}>
+          <Send className="size-3.5" /> {uploading ? "Attaching…" : send.isPending ? "Sending…" : "Send"}
+        </AP_Button>
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            setPicked([...picked, ...Array.from(e.target.files ?? [])]);
+            e.target.value = "";
+          }}
+        />
+        <AP_Button type="button" size="sm" variant="secondary" onClick={() => picker.current?.click()}>
+          <Paperclip className="size-3.5" /> Attach a file
         </AP_Button>
         {sent && <span className="text-xs font-medium text-emerald-700">Sent — Apex has it.</span>}
       </div>

@@ -289,10 +289,16 @@ export const RejectTask = (id: string, note?: string) => post<Ok>(`/task-items/$
 
 type Presigned = { uploadUrl: string; key: string; contentType: string; expiresIn: number };
 
-/** Upload one file to a task. `onProgress` gets 0..1 so the caller can show a bar. */
-export async function UploadAttachment(taskId: string, file: File, onProgress?: (fraction: number) => void): Promise<Attachment> {
+/**
+ * Upload one file to whatever owns it. `onProgress` gets 0..1 so the caller can show a bar.
+ *
+ * `base` is the thing's own path — a task, or a message in a request's correspondence,
+ * which a client reaches under /client. The three steps are identical either way, so they
+ * are written once rather than copied per owner and drifting.
+ */
+async function uploadTo(base: string, file: File, onProgress?: (fraction: number) => void): Promise<Attachment> {
   const contentType = file.type || "application/octet-stream";
-  const slot = await post<Presigned>(`/task-items/${taskId}/attachments/presign`, {
+  const slot = await post<Presigned>(`${base}/attachments/presign`, {
     filename: file.name,
     contentType,
     size: file.size,
@@ -316,13 +322,25 @@ export async function UploadAttachment(taskId: string, file: File, onProgress?: 
   });
 
   onProgress?.(1);
-  return post<Attachment>(`/task-items/${taskId}/attachments`, { key: slot.key, filename: file.name });
+  return post<Attachment>(`${base}/attachments`, { key: slot.key, filename: file.name });
 }
+
+export const UploadAttachment = (taskId: string, file: File, onProgress?: (fraction: number) => void) =>
+  uploadTo(`/task-items/${taskId}`, file, onProgress);
 
 /** Opening this URL redirects to a short-lived storage link. */
 export const AttachmentUrl = (taskId: string, fileId: string) => apiUrl(`/task-items/${taskId}/attachments/${fileId}`);
 
 export const DeleteAttachment = (taskId: string, fileId: string) => del<Ok>(`/task-items/${taskId}/attachments/${fileId}`);
+
+// ── Files on a message. Staff reach them directly; a client only inside their portal. ──
+export const UploadMessageFile = (messageId: string, file: File, onProgress?: (fraction: number) => void) =>
+  uploadTo(`/messages/${messageId}`, file, onProgress);
+export const MessageFileUrl = (messageId: string, fileId: string) => apiUrl(`/messages/${messageId}/attachments/${fileId}`);
+
+export const UploadClientMessageFile = (messageId: string, file: File, onProgress?: (fraction: number) => void) =>
+  uploadTo(`/client/messages/${messageId}`, file, onProgress);
+export const ClientMessageFileUrl = (messageId: string, fileId: string) => apiUrl(`/client/messages/${messageId}/attachments/${fileId}`);
 
 /** Hand a task to someone on the project's team (admins and the request's owner). */
 export const AssignTask = (id: string, assignee: string) => post<Ok>(`/task-items/${id}/assign`, { assignee });
@@ -361,10 +379,10 @@ export const UpdateSettings = (settings: Body) => patch<PortalSettings>("/admin/
 
 export const GetFollowUpRecipients = (number: number) => get<FollowUpRecipients>(`/client/requests/${number}/recipients`);
 export const SendFollowUp = (number: number, message: string, reminder = false) =>
-  post<{ ok: true; sentTo: number }>(`/client/requests/${number}/follow-up`, { message, reminder });
+  post<{ ok: true; sentTo: number; messageId: string }>(`/client/requests/${number}/follow-up`, { message, reminder });
 /** Staff answering the client from the request. */
 export const ReplyToClient = (number: number, message: string) =>
-  post<{ ok: true; sentTo: number }>(`/tasks/${number}/reply-client`, { message });
+  post<{ ok: true; sentTo: number; messageId: string }>(`/tasks/${number}/reply-client`, { message });
 
 // ───────────────────────────── People & org chart ─────────────────────────────
 

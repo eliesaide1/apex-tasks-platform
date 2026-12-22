@@ -4,6 +4,7 @@
 // so adding a route here is the only way to widen what an outsider can do.
 import { Router } from "express";
 import * as PortalService from "../Application/Clients/PortalService";
+import * as MessageAttachments from "../Application/Clients/MessageAttachmentService";
 import { me } from "./Middleware/auth";
 
 export const clientPortalController = Router();
@@ -23,4 +24,18 @@ clientPortalController.get("/client/requests/:number/recipients", async (req, re
 
 clientPortalController.post("/client/requests/:number/follow-up", async (req, res) => {
   res.status(201).json(await PortalService.sendFollowUp(me(req), String(req.params.number), req.body));
+});
+
+// The same files, reached from inside the portal: a client account is refused anything
+// outside /client/*, so these have to live here rather than being shared by URL.
+clientPortalController.post("/client/messages/:id/attachments/presign", async (req, res) => {
+  res.json(await MessageAttachments.presign(me(req), String(req.params.id), req.body));
+});
+
+clientPortalController.post("/client/messages/:id/attachments", async (req, res) => {
+  res.status(201).json(await MessageAttachments.confirm(me(req), String(req.params.id), req.body));
+});
+
+clientPortalController.get("/client/messages/:id/attachments/:fileId", async (req, res) => {
+  res.redirect(await MessageAttachments.downloadUrl(me(req), String(req.params.id), String(req.params.fileId)));
 });

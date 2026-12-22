@@ -41,7 +41,14 @@ export type PortalRequest = {
   tasksDone: number;
   tasksTotal: number;
   /** The correspondence both ways: what they sent, and what Apex replied. */
-  followUps: { body: string; kind: MessageKind; author: string; createdAt: string }[];
+  followUps: {
+    id: string;
+    body: string;
+    kind: MessageKind;
+    author: string;
+    createdAt: string;
+    attachments: { id: string; filename: string; size: number }[];
+  }[];
 };
 
 /** Where a follow-up will go, shown to the client before they write it. */
@@ -147,6 +154,7 @@ export type RequestComment = {
   kind: MessageKind;
   /** Who it reached, as recorded when it was sent. Empty on an internal note. */
   sentTo: { name: string; email: string; line: string }[];
+  attachments: { id: string; filename: string; size: number; contentType: string }[];
 };
 
 export type RequestSummary = {

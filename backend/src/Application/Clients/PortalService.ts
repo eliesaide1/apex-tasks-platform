@@ -68,16 +68,25 @@ export async function listMyRequests(user: UserDoc) {
     // thinking out loud on the request is not.
     Comment.find({ request: { $in: ids }, kind: { $in: ["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APEX_REPLY"] } })
       .sort({ createdAt: 1 })
-      .select("request body kind createdAt author")
+      .select("request body kind createdAt author attachments")
       .populate("author", "name")
       .lean(),
   ]);
   const byRequest = new Map(counts.map((c) => [String(c._id), c]));
-  const mine = new Map<string, { body: string; kind: string; author: string; createdAt: Date }[]>();
+  type Note = { id: string; body: string; kind: string; author: string; createdAt: Date; attachments: { id: string; filename: string; size: number }[] };
+  const mine = new Map<string, Note[]>();
   for (const c of followUps) {
     const k = String(c.request);
     const author = (c.author as { name?: string } | null)?.name ?? "Apex";
-    mine.set(k, [...(mine.get(k) ?? []), { body: String(c.body), kind: String(c.kind ?? "NOTE"), author, createdAt: c.createdAt as Date }]);
+    const attachments = ((c.attachments as { _id: unknown; filename: string; size?: number }[]) ?? []).map((a) => ({
+      id: String(a._id),
+      filename: a.filename,
+      size: a.size ?? 0,
+    }));
+    mine.set(k, [
+      ...(mine.get(k) ?? []),
+      { id: String(c._id), body: String(c.body), kind: String(c.kind ?? "NOTE"), author, createdAt: c.createdAt as Date, attachments },
+    ]);
   }
 
   return {
@@ -275,7 +284,7 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
   const earlier = await Comment.countDocuments({ request: request._id, kind: { $in: ["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER"] } });
   const kind = reminder ? "CLIENT_REMINDER" : earlier === 0 ? "CLIENT_EMAIL" : "CLIENT_REPLY";
   const line = (list: Addressee[], name: "TO" | "CC" | "BCC") => list.map((p) => ({ name: p.name, email: p.email, line: name }));
-  await Comment.create({
+  const comment = await Comment.create({
     request: request._id,
     author: user._id,
     body: message,
@@ -306,7 +315,7 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
     cc,
     bcc,
   });
-  return { ok: true, sentTo: recipients.length };
+  return { ok: true, sentTo: recipients.length, messageId: String(comment._id) };
 }
 
 // ── The other direction ──
@@ -342,7 +351,7 @@ export async function replyToClient(user: UserDoc, numberParam: string, input: u
   const to = contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email }));
 
   const line = (list: { name: string; email: string }[], name: "TO" | "CC" | "BCC") => list.map((p) => ({ ...p, line: name }));
-  await Comment.create({
+  const reply = await Comment.create({
     request: found._id,
     author: user._id,
     body: message,
@@ -370,5 +379,7 @@ export async function replyToClient(user: UserDoc, numberParam: string, input: u
     cc,
     bcc,
   });
-  return { ok: true, sentTo: to.length + cc.length + bcc.length };
+  // The id comes back so the browser can attach the files to the message it just sent:
+  // the message has to exist before anything can hang off it.
+  return { ok: true, sentTo: to.length + cc.length + bcc.length, messageId: String(reply._id) };
 }

@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Send } from "lucide-react";
-import { ReplyToClient } from "@/Shared/SharedService";
+import { useRef, useState } from "react";
+import { Paperclip, Send, X } from "lucide-react";
+import { MessageFileUrl, ReplyToClient, UploadMessageFile } from "@/Shared/SharedService";
 import { formatAge } from "@/Shared/format";
 import type { RequestComment } from "@/Shared/Types";
 import { useApiMutation } from "@/hooks/useApiMutation";
@@ -8,6 +8,7 @@ import { TASK_KEYS } from "@/hooks/useTasks";
 import { AP_Button } from "./AP_Button";
 import { AP_Card } from "./AP_Card";
 import { AP_CardHeader } from "./AP_CardHeader";
+import { AP_MessageFiles } from "./AP_MessageFiles";
 import { AP_MessageKind } from "./AP_MessageKind";
 import { AP_Textarea } from "./AP_Textarea";
 
@@ -24,11 +25,22 @@ const OUTSIDE = new Set(["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APE
 export function AP_Correspondence({ number, client, messages }: { number: number; client: string; messages: RequestComment[] }) {
   const thread = messages.filter((m) => OUTSIDE.has(m.kind));
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [sent, setSent] = useState<number | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const reply = useApiMutation((message: string) => ReplyToClient(number, message), {
     invalidate: [...TASK_KEYS],
-    onSuccess: (res) => {
+    // The files go up after the message exists, because there is nothing to hang them
+    // off until it does — the same order the new-request screen uses.
+    onSuccess: async (res) => {
+      if (files.length) {
+        setUploading(true);
+        for (const file of files) await UploadMessageFile(res.messageId, file).catch(() => {});
+        setUploading(false);
+      }
       setText("");
+      setFiles([]);
       setSent(res.sentTo);
     },
   });
@@ -57,6 +69,7 @@ export function AP_Correspondence({ number, client, messages }: { number: number
                 <span>· {formatAge(m.createdAt)}</span>
               </div>
               <p className="mt-1 text-sm whitespace-pre-wrap text-slate-700">{m.body}</p>
+              <AP_MessageFiles files={m.attachments} urlFor={(fileId) => MessageFileUrl(m.id, fileId)} />
               {m.sentTo.length > 0 && (
                 <p className="mt-1 text-[11px] text-slate-400">
                   {["TO", "CC", "BCC"]
@@ -90,9 +103,35 @@ export function AP_Correspondence({ number, client, messages }: { number: number
           }}
           aria-label="Reply to the client"
         />
+        {files.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${i}`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700">
+                <Paperclip className="size-3.5 text-slate-400" />
+                <span className="max-w-48 truncate">{f.name}</span>
+                <button type="button" onClick={() => setFiles(files.filter((_, n) => n !== i))} aria-label={`Remove ${f.name}`}>
+                  <X className="size-3.5 text-slate-400 hover:text-red-600" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="mt-2 flex items-center gap-3">
-          <AP_Button type="submit" size="sm" disabled={reply.isPending || !text.trim()}>
-            <Send className="size-3.5" /> {reply.isPending ? "Sending…" : "Send to client"}
+          <AP_Button type="submit" size="sm" disabled={reply.isPending || uploading || !text.trim()}>
+            <Send className="size-3.5" /> {uploading ? "Attaching…" : reply.isPending ? "Sending…" : "Send to client"}
+          </AP_Button>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              setFiles([...files, ...Array.from(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
+          <AP_Button type="button" size="sm" variant="secondary" onClick={() => picker.current?.click()}>
+            <Paperclip className="size-3.5" /> Attach
           </AP_Button>
           {sent !== null && <span className="text-xs font-medium text-emerald-700">Sent to {sent} recipient(s), and kept on this request.</span>}
           <span className="ml-auto text-[11px] text-slate-400">Goes to the client's portal contacts and the copies set in Settings.</span>

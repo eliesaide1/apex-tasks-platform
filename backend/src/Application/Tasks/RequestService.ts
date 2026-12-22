@@ -267,6 +267,12 @@ export async function getRequest(user: UserDoc, numberParam: string) {
         // the screen tells the discussion apart from the correspondence.
         kind: (c.kind as string) ?? "NOTE",
         sentTo: ((c.sentTo as Lean[]) ?? []).map((p) => ({ name: (p.name as string) ?? "", email: (p.email as string) ?? "", line: (p.line as string) ?? "TO" })),
+        attachments: ((c.attachments as Lean[]) ?? []).map((a) => ({
+          id: String(a._id),
+          filename: a.filename as string,
+          size: (a.size as number) ?? 0,
+          contentType: (a.contentType as string) ?? "application/octet-stream",
+        })),
       })),
     },
     activity: activity.map((a) => ({

@@ -8,6 +8,7 @@ import * as AttachmentService from "../Application/Tasks/AttachmentService";
 import * as PhaseService from "../Application/Tasks/PhaseService";
 import * as ApprovalService from "../Application/Tasks/ApprovalService";
 import * as PortalService from "../Application/Clients/PortalService";
+import * as MessageAttachments from "../Application/Clients/MessageAttachmentService";
 import { getProjectTeam } from "../Application/Tasks/ProjectTeam";
 import { me, requireAdmin } from "./Middleware/auth";
 
@@ -76,6 +77,25 @@ tasksController.post("/tasks/:number/phases/:phase/:action", async (req, res) =>
 // which includes everybody holding a task on it — they are the ones with the answer.
 tasksController.post("/tasks/:number/reply-client", async (req, res) => {
   res.status(201).json(await PortalService.replyToClient(me(req), String(req.params.number), req.body));
+});
+
+// Files on a message in the correspondence. Readable by anyone who can open the request,
+// which is what keeping the conversation on the request was for.
+tasksController.post("/messages/:id/attachments/presign", async (req, res) => {
+  res.json(await MessageAttachments.presign(me(req), String(req.params.id), req.body));
+});
+
+tasksController.post("/messages/:id/attachments", async (req, res) => {
+  res.status(201).json(await MessageAttachments.confirm(me(req), String(req.params.id), req.body));
+});
+
+tasksController.get("/messages/:id/attachments/:fileId", async (req, res) => {
+  res.redirect(await MessageAttachments.downloadUrl(me(req), String(req.params.id), String(req.params.fileId)));
+});
+
+tasksController.delete("/messages/:id/attachments/:fileId", async (req, res) => {
+  await MessageAttachments.remove(me(req), String(req.params.id), String(req.params.fileId));
+  res.json({ ok: true });
 });
 
 tasksController.post("/tasks/:number/comments", async (req, res) => {

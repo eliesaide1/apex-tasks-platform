@@ -11,6 +11,7 @@ import { z } from "zod";
 import { Request, Task, type UserDoc } from "../../Model";
 import { badRequest, forbidden, notFound, HttpError } from "../Common/errors";
 import { parse } from "../Common/validation";
+import { safeFileName as safeName } from "../Shared/files";
 import { canAttachToTask, canManageTasks } from "../Common/permissions";
 import { logActivity } from "../Common/activity";
 import { isId } from "../../Infrastructure/Database/database";
@@ -53,18 +54,6 @@ function assertStorage() {
   if (!isStorageConfigured()) {
     throw new HttpError(503, "File attachments are not set up on this server yet.", "STORAGE_UNCONFIGURED");
   }
-}
-
-/** Strip anything that could confuse a storage key or a Content-Disposition header. */
-function safeName(name: string) {
-  return (
-    name
-      .replace(/[/\\]/g, "-")
-      // eslint-disable-next-line no-control-regex
-      .replace(/[\u0000-\u001f"]/g, "")
-      .trim()
-      .slice(-120) || "file"
-  );
 }
 
 async function loadTask(id: string) {

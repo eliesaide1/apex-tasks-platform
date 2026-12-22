@@ -1,4 +1,5 @@
 import { Schema } from "mongoose";
+import { attachmentSchema } from "./attachment";
 import { baseOptions, defineModel } from "./base";
 
 const { ObjectId } = Schema.Types;
@@ -36,6 +37,10 @@ const commentSchema = new Schema(
     task: { type: ObjectId, ref: "Task", default: null },
     // Who was named in the comment with /p or /d. Stored as ids rather than parsed back
     // out of the text, so renaming a person or a department cannot break a past mention.
+    // What was sent with it. The brief, the screenshot of what is wrong, the signed
+    // quote — on the message it arrived with rather than loose on the request, so the
+    // trail reads as the conversation it was.
+    attachments: { type: [attachmentSchema], default: [] },
     mentions: {
       type: new Schema(
         {
