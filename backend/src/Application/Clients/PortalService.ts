@@ -10,8 +10,10 @@ import { Client, Comment, Project, Request, Task, User, nextRequestNumber, type 
 import { badRequest, forbidden, notFound } from "../Common/errors";
 import { parse } from "../Common/validation";
 import { logActivity, notify } from "../Common/activity";
-import { mailClientFollowUp, mailRequestRaised } from "../Common/mail";
+import { mailApexReply, mailClientFollowUp, mailRequestRaised } from "../Common/mail";
 import { approversFor } from "../Tasks/ApprovalService";
+import { findRequest as findRequestOr404 } from "../Tasks/TaskMappers";
+import { requestAccess } from "../Tasks/RequestService";
 import { getSettings } from "../Core/SettingsService";
 import { getProjectTeam } from "../Tasks/ProjectTeam";
 
@@ -61,14 +63,21 @@ export async function listMyRequests(user: UserDoc) {
       { $match: { request: { $in: ids } } },
       { $group: { _id: "$request", total: { $sum: 1 }, done: { $sum: { $cond: [{ $eq: ["$status", "DONE"] }, 1, 0] } } } },
     ]),
-    // Only what this client has sent. Internal discussion stays internal.
-    Comment.find({ request: { $in: ids }, author: user._id }).sort({ createdAt: 1 }).select("request body createdAt").lean(),
+    // The correspondence, both directions. Internal notes are excluded by kind rather
+    // than by author: a reply written for the client is theirs to read, and a colleague
+    // thinking out loud on the request is not.
+    Comment.find({ request: { $in: ids }, kind: { $in: ["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APEX_REPLY"] } })
+      .sort({ createdAt: 1 })
+      .select("request body kind createdAt author")
+      .populate("author", "name")
+      .lean(),
   ]);
   const byRequest = new Map(counts.map((c) => [String(c._id), c]));
-  const mine = new Map<string, { body: string; createdAt: Date }[]>();
+  const mine = new Map<string, { body: string; kind: string; author: string; createdAt: Date }[]>();
   for (const c of followUps) {
     const k = String(c.request);
-    mine.set(k, [...(mine.get(k) ?? []), { body: String(c.body), createdAt: c.createdAt as Date }]);
+    const author = (c.author as { name?: string } | null)?.name ?? "Apex";
+    mine.set(k, [...(mine.get(k) ?? []), { body: String(c.body), kind: String(c.kind ?? "NOTE"), author, createdAt: c.createdAt as Date }]);
   }
 
   return {
@@ -234,6 +243,8 @@ export async function recipientsFor(requestId: unknown): Promise<{ to: Addressee
 
 const followUpSchema = z.object({
   message: z.string().trim().min(1, "Write your message first.").max(5000),
+  /** Ticked when the client is chasing rather than adding something new. */
+  reminder: z.coerce.boolean().default(false),
 });
 
 /**
@@ -246,7 +257,7 @@ const followUpSchema = z.object({
  */
 export async function sendFollowUp(user: UserDoc, numberParam: string, input: unknown) {
   const client = clientOf(user);
-  const { message } = parse(followUpSchema, input);
+  const { message, reminder } = parse(followUpSchema, input);
   const number = Number(numberParam);
   if (!Number.isInteger(number)) throw notFound("Request not found.");
 
@@ -256,9 +267,21 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
   if (!request || String(request.client ?? "") !== client) throw notFound("Request not found.");
   if (request.approval?.status !== "APPROVED") throw badRequest("This request is not open yet.");
 
-  await Comment.create({ request: request._id, author: user._id, body: message });
-
   const { to, cc, bcc } = await recipientsFor(request._id);
+
+  // The first message from this client on this request is the request's own email; after
+  // that they are replies, unless they say they are chasing. Worked out rather than
+  // asked, because nobody picks "is this my first message" correctly from a dropdown.
+  const earlier = await Comment.countDocuments({ request: request._id, kind: { $in: ["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER"] } });
+  const kind = reminder ? "CLIENT_REMINDER" : earlier === 0 ? "CLIENT_EMAIL" : "CLIENT_REPLY";
+  const line = (list: Addressee[], name: "TO" | "CC" | "BCC") => list.map((p) => ({ name: p.name, email: p.email, line: name }));
+  await Comment.create({
+    request: request._id,
+    author: user._id,
+    body: message,
+    kind,
+    sentTo: [...line(to, "TO"), ...line(cc, "CC"), ...line(bcc, "BCC")],
+  });
   const recipients = [...to, ...cc, ...bcc];
 
   const link = `/tasks/${request.number}`;
@@ -284,4 +307,68 @@ export async function sendFollowUp(user: UserDoc, numberParam: string, input: un
     bcc,
   });
   return { ok: true, sentTo: recipients.length };
+}
+
+// ── The other direction ──
+
+const replySchema = z.object({
+  message: z.string().trim().min(1, "Write the reply first.").max(5000),
+});
+
+/**
+ * A reply to the client, sent from the request by whoever is working on it.
+ *
+ * It lives on the request rather than in the sender's Sent folder, which is the whole
+ * point: "has the client been answered?" was a question only the person who answered
+ * could settle, and only from memory. Anyone who can open the request — which includes
+ * everybody holding a task on it — can see that it was answered, when, and by whom.
+ */
+export async function replyToClient(user: UserDoc, numberParam: string, input: unknown) {
+  const { message } = parse(replySchema, input);
+  const found = await findRequestOr404(numberParam);
+  await requestAccess(user, found);
+
+  const request = await Request.findById(found._id).select("number title client").lean();
+  if (!request?.client) throw badRequest("This request has no client to reply to.");
+
+  // The client's own people: the accounts that sign in for them. Addressed by their link
+  // to the client rather than by an address typed somewhere, so it follows the account.
+  const contacts = await User.find({ active: true, role: "CLIENT", client: request.client }).select("name email").lean();
+  if (!contacts.length) throw badRequest("This client has nobody to receive it — give them a portal account first.");
+
+  const settings = await getSettings();
+  const cc = settings.clientFollowUpCc.map((email) => ({ name: "", email }));
+  const bcc = settings.clientFollowUpBcc.map((email) => ({ name: "", email }));
+  const to = contacts.filter((c) => c.email).map((c) => ({ name: c.name, email: c.email }));
+
+  const line = (list: { name: string; email: string }[], name: "TO" | "CC" | "BCC") => list.map((p) => ({ ...p, line: name }));
+  await Comment.create({
+    request: found._id,
+    author: user._id,
+    body: message,
+    kind: "APEX_REPLY",
+    sentTo: [...line(to, "TO"), ...line(cc, "CC"), ...line(bcc, "BCC")],
+  });
+
+  const link = `/tasks/${request.number}`;
+  await logActivity({
+    actor: user.id,
+    entity: "Request",
+    entityId: request.number,
+    action: "comment",
+    summary: `replied to the client on #${request.number}`,
+    link,
+  });
+  for (const c of contacts) {
+    await notify({ user: c._id, actor: user.id, title: `Apex replied on #${request.number}`, body: request.title, link });
+  }
+  await mailApexReply({
+    request: { number: request.number, title: request.title },
+    from: { name: user.name, email: user.email },
+    message,
+    to,
+    cc,
+    bcc,
+  });
+  return { ok: true, sentTo: to.length + cc.length + bcc.length };
 }

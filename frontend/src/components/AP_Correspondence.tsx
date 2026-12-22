@@ -1,0 +1,103 @@
+import { useState } from "react";
+import { Send } from "lucide-react";
+import { ReplyToClient } from "@/Shared/SharedService";
+import { formatAge } from "@/Shared/format";
+import type { RequestComment } from "@/Shared/Types";
+import { useApiMutation } from "@/hooks/useApiMutation";
+import { TASK_KEYS } from "@/hooks/useTasks";
+import { AP_Button } from "./AP_Button";
+import { AP_Card } from "./AP_Card";
+import { AP_CardHeader } from "./AP_CardHeader";
+import { AP_MessageKind } from "./AP_MessageKind";
+import { AP_Textarea } from "./AP_Textarea";
+
+const OUTSIDE = new Set(["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER", "APEX_REPLY"]);
+
+/**
+ * Everything said to and by the client on this request, in order.
+ *
+ * Kept on the request rather than in somebody's mailbox: "has the client been answered?"
+ * was otherwise a question only the person who answered could settle, and only from
+ * memory. Anyone who can open the request can see it, which includes everybody holding
+ * a task on it.
+ */
+export function AP_Correspondence({ number, client, messages }: { number: number; client: string; messages: RequestComment[] }) {
+  const thread = messages.filter((m) => OUTSIDE.has(m.kind));
+  const [text, setText] = useState("");
+  const [sent, setSent] = useState<number | null>(null);
+  const reply = useApiMutation((message: string) => ReplyToClient(number, message), {
+    invalidate: [...TASK_KEYS],
+    onSuccess: (res) => {
+      setText("");
+      setSent(res.sentTo);
+    },
+  });
+
+  const waiting = thread.length > 0 && thread[thread.length - 1]!.kind !== "APEX_REPLY";
+
+  return (
+    <AP_Card className="mb-4">
+      <AP_CardHeader
+        title={`Correspondence with ${client}`}
+        description={
+          thread.length === 0
+            ? "Nothing has been sent either way yet."
+            : waiting
+              ? "The client is waiting on a reply."
+              : "The client has been answered."
+        }
+      />
+      {thread.length > 0 && (
+        <ul className="divide-y divide-slate-100">
+          {thread.map((m) => (
+            <li key={m.id} className="px-5 py-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <AP_MessageKind kind={m.kind} />
+                <span className="font-semibold text-slate-800">{m.author?.name ?? "Apex"}</span>
+                <span>· {formatAge(m.createdAt)}</span>
+              </div>
+              <p className="mt-1 text-sm whitespace-pre-wrap text-slate-700">{m.body}</p>
+              {m.sentTo.length > 0 && (
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {["TO", "CC", "BCC"]
+                    .map((line) => {
+                      const people = m.sentTo.filter((p) => p.line === line);
+                      return people.length ? `${line[0]}${line.slice(1).toLowerCase()}: ${people.map((p) => p.name || p.email).join(", ")}` : null;
+                    })
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="border-t border-slate-100 px-5 py-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) reply.mutate(text.trim());
+        }}
+      >
+        <AP_Textarea
+          rows={2}
+          maxLength={5000}
+          placeholder={`Reply to ${client}…`}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setSent(null);
+          }}
+          aria-label="Reply to the client"
+        />
+        <div className="mt-2 flex items-center gap-3">
+          <AP_Button type="submit" size="sm" disabled={reply.isPending || !text.trim()}>
+            <Send className="size-3.5" /> {reply.isPending ? "Sending…" : "Send to client"}
+          </AP_Button>
+          {sent !== null && <span className="text-xs font-medium text-emerald-700">Sent to {sent} recipient(s), and kept on this request.</span>}
+          <span className="ml-auto text-[11px] text-slate-400">Goes to the client's portal contacts and the copies set in Settings.</span>
+        </div>
+      </form>
+    </AP_Card>
+  );
+}

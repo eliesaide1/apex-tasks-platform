@@ -258,7 +258,16 @@ export async function getRequest(user: UserDoc, numberParam: string) {
       // Admins and the request's owner (the department manager) may reassign its tasks.
       canAssign: canManageTasks(user) || sameId(idOf(r!.owner), user.id),
       tasks: tasks.map((t) => serializeTask(t, user)),
-      comments: comments.map((c) => ({ id: String(c._id), body: c.body, createdAt: c.createdAt, author: userLite(c.author as Lean) })),
+      comments: comments.map((c) => ({
+        id: String(c._id),
+        body: c.body,
+        createdAt: c.createdAt,
+        author: userLite(c.author as Lean),
+        // What it is, and who it reached. An internal note carries neither, which is how
+        // the screen tells the discussion apart from the correspondence.
+        kind: (c.kind as string) ?? "NOTE",
+        sentTo: ((c.sentTo as Lean[]) ?? []).map((p) => ({ name: (p.name as string) ?? "", email: (p.email as string) ?? "", line: (p.line as string) ?? "TO" })),
+      })),
     },
     activity: activity.map((a) => ({
       id: String(a._id),

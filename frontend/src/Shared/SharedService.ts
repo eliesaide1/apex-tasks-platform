@@ -360,8 +360,11 @@ export const GetSettings = () => get<PortalSettings>("/admin/settings");
 export const UpdateSettings = (settings: Body) => patch<PortalSettings>("/admin/settings", settings);
 
 export const GetFollowUpRecipients = (number: number) => get<FollowUpRecipients>(`/client/requests/${number}/recipients`);
-export const SendFollowUp = (number: number, message: string) =>
-  post<{ ok: true; sentTo: number }>(`/client/requests/${number}/follow-up`, { message });
+export const SendFollowUp = (number: number, message: string, reminder = false) =>
+  post<{ ok: true; sentTo: number }>(`/client/requests/${number}/follow-up`, { message, reminder });
+/** Staff answering the client from the request. */
+export const ReplyToClient = (number: number, message: string) =>
+  post<{ ok: true; sentTo: number }>(`/tasks/${number}/reply-client`, { message });
 
 // ───────────────────────────── People & org chart ─────────────────────────────
 

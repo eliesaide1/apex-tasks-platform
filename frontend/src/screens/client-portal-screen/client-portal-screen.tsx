@@ -1,8 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Send } from "lucide-react";
+import { ChevronRight, Plus, Send } from "lucide-react";
 import { CreateMyRequest, GetFollowUpRecipients, GetMyRequests, SendFollowUp } from "@/Shared/SharedService";
-import type { PortalRequest } from "@/Shared/Types";
+import type { MessageKind, PortalRequest } from "@/Shared/Types";
 import { formatShortDate } from "@/Shared/format";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -10,60 +10,235 @@ import { useMe } from "@/hooks/useAuth";
 import { AP_Badge } from "@/components/AP_Badge";
 import { AP_Button } from "@/components/AP_Button";
 import { AP_Card } from "@/components/AP_Card";
+import { AP_Checkbox } from "@/components/AP_Checkbox";
 import { AP_EmptyState } from "@/components/AP_EmptyState";
-import { AP_PageHeader } from "@/components/AP_PageHeader";
-import { AP_QueryState } from "@/components/AP_QueryState";
 import { AP_Field } from "@/components/AP_Field";
 import { AP_Input } from "@/components/AP_Input";
+import { AP_Modal } from "@/components/AP_Modal";
+import { AP_PageHeader } from "@/components/AP_PageHeader";
+import { AP_QueryState } from "@/components/AP_QueryState";
 import { AP_Select } from "@/components/AP_Select";
 import { AP_Textarea } from "@/components/AP_Textarea";
 
 const TONE: Record<string, "slate" | "blue" | "amber" | "green"> = {
   Received: "slate",
+  "Awaiting review": "amber",
   Planning: "blue",
   "In progress": "amber",
   "In review": "amber",
   Delivered: "green",
   Cancelled: "slate",
-  "Awaiting review": "amber",
   Declined: "slate",
+};
+
+const FROM_CLIENT = new Set<MessageKind>(["CLIENT_EMAIL", "CLIENT_REPLY", "CLIENT_REMINDER"]);
+const MESSAGE_LABEL: Record<MessageKind, string> = {
+  NOTE: "Note",
+  CLIENT_EMAIL: "You wrote",
+  CLIENT_REPLY: "You replied",
+  CLIENT_REMINDER: "You chased this",
+  APEX_REPLY: "Apex replied",
 };
 
 export default function ClientPortalScreen() {
   useDocumentTitle("My requests");
   const user = useMe();
   const q = useQuery({ queryKey: ["client", "requests"], queryFn: GetMyRequests });
+  const [openNumber, setOpenNumber] = useState<number | null>(null);
+
   const requests = q.data ?? [];
-  const open = requests.filter((r) => r.status !== "DONE" && r.status !== "CANCELLED");
-  const closed = requests.filter((r) => r.status === "DONE" || r.status === "CANCELLED");
+  const live = requests.filter((r) => r.status !== "DONE" && r.status !== "CANCELLED");
+  const finished = requests.filter((r) => r.status === "DONE" || r.status === "CANCELLED");
+  const open = requests.find((r) => r.number === openNumber) ?? null;
 
   return (
     <div className="max-w-3xl">
       <AP_PageHeader
         title="My requests"
-        description={`Everything ${user.name.split(" ")[0]} has open with Apex, and how far along it is. Raise a new one, or use Follow up to ask about one you already have.`}
+        description={`Everything ${user.name.split(" ")[0]} has open with Apex. Open one to see where it stands and what has been said about it.`}
       />
       <NewRequest />
       <AP_QueryState isLoading={q.isLoading} error={q.error}>
         {requests.length === 0 ? (
-          <AP_EmptyState title="Nothing open yet" description="Requests raised with Apex on your behalf will appear here." />
+          <AP_EmptyState title="Nothing open yet" description="Raise a request above, or ask Apex to file one for you." />
         ) : (
           <>
-            {open.map((r) => (
-              <RequestCard key={r.number} r={r} />
-            ))}
-            {closed.length > 0 && (
+            <Rows requests={live} onOpen={setOpenNumber} />
+            {finished.length > 0 && (
               <>
                 <h2 className="mt-8 mb-2 text-sm font-semibold text-slate-500">Finished</h2>
-                {closed.map((r) => (
-                  <RequestCard key={r.number} r={r} />
-                ))}
+                <Rows requests={finished} onOpen={setOpenNumber} />
               </>
             )}
           </>
         )}
       </AP_QueryState>
+
+      <AP_Modal open={!!open} onClose={() => setOpenNumber(null)} title={open ? `#${open.number} — ${open.title}` : ""} wide>
+        {open && <RequestDetail r={open} />}
+      </AP_Modal>
     </div>
+  );
+}
+
+/** One line per request: what it is, where it stands, whether anyone is waiting. */
+function Rows({ requests, onOpen }: { requests: PortalRequest[]; onOpen: (n: number) => void }) {
+  return (
+    <AP_Card>
+      <ul className="divide-y divide-slate-100">
+        {requests.map((r) => {
+          const last = r.followUps[r.followUps.length - 1];
+          const waiting = last && FROM_CLIENT.has(last.kind);
+          return (
+            <li key={r.number}>
+              <button
+                type="button"
+                onClick={() => onOpen(r.number)}
+                className="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-slate-900">
+                    #{r.number} — {r.title}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    Raised {formatShortDate(r.createdAt)}
+                    {r.dueDate && <> · due {formatShortDate(r.dueDate)}</>}
+                    {r.tasksTotal > 0 && <> · {r.tasksDone} of {r.tasksTotal} done</>}
+                    {r.followUps.length > 0 && <> · {r.followUps.length} message{r.followUps.length === 1 ? "" : "s"}</>}
+                  </span>
+                </span>
+                {/* Said on the row, because "did anyone answer me?" is the question this
+                    screen exists to answer and it should not need a click. */}
+                {waiting && <AP_Badge tone="amber">Awaiting Apex</AP_Badge>}
+                {!waiting && last?.kind === "APEX_REPLY" && <AP_Badge tone="green">Apex replied</AP_Badge>}
+                <AP_Badge tone={TONE[r.stage] ?? "slate"}>{r.stage}</AP_Badge>
+                <ChevronRight className="size-4 shrink-0 text-slate-400" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </AP_Card>
+  );
+}
+
+function RequestDetail({ r }: { r: PortalRequest }) {
+  const progress = r.tasksTotal > 0 ? Math.round((r.tasksDone / r.tasksTotal) * 100) : 0;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <AP_Badge tone={TONE[r.stage] ?? "slate"}>{r.stage}</AP_Badge>
+        <span>Raised {formatShortDate(r.createdAt)}</span>
+        {r.dueDate && <span>· due {formatShortDate(r.dueDate)}</span>}
+        {r.closedAt && <span>· finished {formatShortDate(r.closedAt)}</span>}
+      </div>
+
+      {r.description && <p className="text-sm whitespace-pre-wrap text-slate-700">{r.description}</p>}
+
+      {r.tasksTotal > 0 && (
+        <div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-brand-600" style={{ width: `${progress}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {r.tasksDone} of {r.tasksTotal} pieces of work finished
+          </p>
+        </div>
+      )}
+
+      <div>
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">Messages</h3>
+        {r.followUps.length === 0 ? (
+          <p className="text-sm text-slate-500">Nothing has been sent either way yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {r.followUps.map((m, i) => {
+              const mine = FROM_CLIENT.has(m.kind);
+              return (
+                <li key={i} className={mine ? "rounded-lg bg-brand-50/70 p-3" : "rounded-lg bg-slate-50 p-3"}>
+                  <p className="text-xs font-semibold text-slate-600">
+                    {MESSAGE_LABEL[m.kind]}
+                    {!mine && m.author ? ` — ${m.author}` : ""} · {formatShortDate(m.createdAt)}
+                  </p>
+                  <p className="mt-1 text-sm whitespace-pre-wrap text-slate-700">{m.body}</p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {r.approval === "PENDING" ? (
+        <p className="text-xs text-slate-500">Apex has this and will come back to you. You can write once it is accepted.</p>
+      ) : (
+        <FollowUpForm number={r.number} hasHistory={r.followUps.length > 0} />
+      )}
+    </div>
+  );
+}
+
+function FollowUpForm({ number, hasHistory }: { number: number; hasHistory: boolean }) {
+  const [text, setText] = useState("");
+  const [reminder, setReminder] = useState(false);
+  const [sent, setSent] = useState(false);
+  const recipients = useQuery({ queryKey: ["client", "recipients", number], queryFn: () => GetFollowUpRecipients(number) });
+  const send = useApiMutation((message: string) => SendFollowUp(number, message, reminder), {
+    invalidate: [["client", "requests"]],
+    onSuccess: () => {
+      setText("");
+      setReminder(false);
+      setSent(true);
+    },
+  });
+
+  const line = (list: { name: string; email: string }[]) =>
+    list.length === 0 ? "Nobody" : list.map((p) => (p.name ? `${p.name} <${p.email}>` : p.email)).join(", ");
+
+  return (
+    <form
+      className="border-t border-slate-100 pt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim()) send.mutate(text.trim());
+      }}
+    >
+      <h3 className="mb-2 text-sm font-semibold text-slate-900">{hasHistory ? "Reply" : "Ask about this"}</h3>
+      {recipients.data && (
+        <div className="mb-3 space-y-1 rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs">
+          {([["From", [recipients.data.from]], ["To", recipients.data.to], ["Cc", recipients.data.cc], ["Bcc", recipients.data.bcc]] as const).map(
+            ([label, list]) => (
+              <div key={label} className="flex gap-2">
+                <span className="w-10 shrink-0 font-semibold text-slate-500">{label}</span>
+                <span className="min-w-0 break-words text-slate-700">{line([...list])}</span>
+              </div>
+            ),
+          )}
+        </div>
+      )}
+      <AP_Textarea
+        rows={3}
+        maxLength={5000}
+        required
+        placeholder="What would you like to ask?"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setSent(false);
+        }}
+        aria-label="Your message"
+      />
+      {hasHistory && (
+        <div className="mt-2">
+          <AP_Checkbox label="I am chasing this — mark it as a reminder" checked={reminder} onChange={(e) => setReminder(e.target.checked)} />
+        </div>
+      )}
+      <div className="mt-3 flex items-center gap-3">
+        <AP_Button type="submit" size="sm" disabled={send.isPending || !text.trim()}>
+          <Send className="size-3.5" /> {send.isPending ? "Sending…" : "Send"}
+        </AP_Button>
+        {sent && <span className="text-xs font-medium text-emerald-700">Sent — Apex has it.</span>}
+      </div>
+    </form>
   );
 }
 
@@ -91,12 +266,19 @@ function NewRequest() {
 
   return (
     <AP_Card className="mb-6">
-      <button type="button" onClick={() => { setOpen((v) => !v); setRaised(null); }} className="flex w-full items-center gap-2 px-5 py-3.5 text-sm font-semibold text-brand-700">
+      <button
+        type="button"
+        onClick={() => {
+          setOpen((v) => !v);
+          setRaised(null);
+        }}
+        className="flex w-full items-center gap-2 px-5 py-3.5 text-sm font-semibold text-brand-700"
+      >
         <Plus className="size-4" /> New request
       </button>
       {raised !== null && !open && (
         <p className="border-t border-slate-100 px-5 py-3 text-sm text-emerald-700">
-          Sent — it is #{raised}, and Apex has been notified. It appears below as <strong>Awaiting review</strong> until they accept it.
+          Sent — it is #{raised}. It appears below as <strong>Awaiting review</strong> until Apex accepts it.
         </p>
       )}
       {open && (
@@ -125,127 +307,6 @@ function NewRequest() {
           </div>
         </form>
       )}
-    </AP_Card>
-  );
-}
-
-/** The header of an email, shown before it is written rather than after it is sent. */
-function Addressed({ number }: { number: number }) {
-  const q = useQuery({ queryKey: ["client", "recipients", number], queryFn: () => GetFollowUpRecipients(number) });
-  if (q.isLoading) return <p className="text-xs text-slate-400">Checking who this reaches…</p>;
-  if (q.error || !q.data) return null;
-  const line = (list: { name: string; email: string }[]) =>
-    list.length === 0 ? (
-      <span className="text-slate-400">Nobody</span>
-    ) : (
-      // A standing copy is a mailbox with no person behind it, so there is no name to show.
-      list.map((p) => (p.name ? `${p.name} <${p.email}>` : p.email)).join(", ")
-    );
-  const Row = ({ label, children }: { label: string; children: ReactNode }) => (
-    <div className="flex gap-2">
-      <span className="w-10 shrink-0 font-semibold text-slate-500">{label}</span>
-      <span className="min-w-0 break-words text-slate-700">{children}</span>
-    </div>
-  );
-  return (
-    <div className="mb-3 space-y-1 rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs">
-      <Row label="From">{`${q.data.from.name} <${q.data.from.email}>`}</Row>
-      <Row label="To">{line(q.data.to)}</Row>
-      <Row label="Cc">{line(q.data.cc)}</Row>
-      <Row label="Bcc">{line(q.data.bcc)}</Row>
-    </div>
-  );
-}
-
-function RequestCard({ r }: { r: PortalRequest }) {
-  const [open, setOpen] = useState(false);
-  const [sent, setSent] = useState(false);
-  const send = useApiMutation((message: string) => SendFollowUp(r.number, message), {
-    invalidate: [["client", "requests"]],
-    onSuccess: () => {
-      setSent(true);
-      setOpen(false);
-    },
-  });
-
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const message = String(new FormData(form).get("message") ?? "").trim();
-    if (message) send.mutate(message, { onSuccess: () => form.reset() });
-  }
-
-  // Shown as a fraction of the work rather than a percentage of a date: it is the one
-  // measure that is true without quoting an internal estimate back at the client.
-  const progress = r.tasksTotal > 0 ? Math.round((r.tasksDone / r.tasksTotal) * 100) : 0;
-
-  return (
-    <AP_Card className="mb-4 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-900">
-            #{r.number} — {r.title}
-          </p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Raised {formatShortDate(r.createdAt)}
-            {r.dueDate && <> · due {formatShortDate(r.dueDate)}</>}
-            {r.closedAt && <> · finished {formatShortDate(r.closedAt)}</>}
-          </p>
-        </div>
-        <AP_Badge tone={TONE[r.stage] ?? "slate"}>{r.stage}</AP_Badge>
-      </div>
-
-      {r.description && <p className="mt-3 text-sm whitespace-pre-wrap text-slate-700">{r.description}</p>}
-
-      {r.tasksTotal > 0 && (
-        <div className="mt-4">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-brand-600" style={{ width: `${progress}%` }} />
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            {r.tasksDone} of {r.tasksTotal} pieces of work finished
-          </p>
-        </div>
-      )}
-
-      {r.followUps.length > 0 && (
-        <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
-          <p className="text-xs font-semibold text-slate-500">Your messages</p>
-          {r.followUps.map((f, i) => (
-            <div key={i} className="rounded-lg bg-slate-50 px-3 py-2">
-              <p className="text-sm whitespace-pre-wrap text-slate-700">{f.body}</p>
-              <p className="mt-1 text-[11px] text-slate-400">{formatShortDate(f.createdAt)}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-4">
-        {r.approval === "PENDING" ? (
-          <p className="text-xs text-slate-500">Apex has this and will come back to you. You can follow up once it is accepted.</p>
-        ) : open ? (
-          <form onSubmit={submit}>
-            <Addressed number={r.number} />
-            <AP_Textarea name="message" rows={3} required maxLength={5000} placeholder="What would you like to ask about this request?" autoFocus />
-            <p className="mt-1 text-xs text-slate-500">Sent by email to the people above, and added to this request in the portal.</p>
-            <div className="mt-2 flex gap-2">
-              <AP_Button type="submit" size="sm" disabled={send.isPending}>
-                {send.isPending ? "Sending…" : "Send"}
-              </AP_Button>
-              <AP_Button type="button" size="sm" variant="secondary" onClick={() => setOpen(false)}>
-                Cancel
-              </AP_Button>
-            </div>
-          </form>
-        ) : (
-          <div className="flex items-center gap-3">
-            <AP_Button type="button" size="sm" variant="secondary" onClick={() => { setOpen(true); setSent(false); }}>
-              <Send className="size-3.5" /> Follow up
-            </AP_Button>
-            {sent && <span className="text-xs font-medium text-emerald-700">Sent — the team has it.</span>}
-          </div>
-        )}
-      </div>
     </AP_Card>
   );
 }

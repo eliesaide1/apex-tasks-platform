@@ -40,7 +40,8 @@ export type PortalRequest = {
   closedAt: string | null;
   tasksDone: number;
   tasksTotal: number;
-  followUps: { body: string; createdAt: string }[];
+  /** The correspondence both ways: what they sent, and what Apex replied. */
+  followUps: { body: string; kind: MessageKind; author: string; createdAt: string }[];
 };
 
 /** Where a follow-up will go, shown to the client before they write it. */
@@ -135,6 +136,18 @@ export type DeptLite = { id: string; name: string; color: string };
 export type ProjectLite = { id: string; code: string; name: string; color: string };
 /** Who a request is for. Null only on requests raised before clients existed. */
 export type ClientLite = { id: string; name: string; color: string | null };
+
+/** What a message on a request is. NOTE is internal; the rest left the building. */
+export type MessageKind = "NOTE" | "CLIENT_EMAIL" | "CLIENT_REPLY" | "CLIENT_REMINDER" | "APEX_REPLY";
+export type RequestComment = {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: UserLite | null;
+  kind: MessageKind;
+  /** Who it reached, as recorded when it was sent. Empty on an internal note. */
+  sentTo: { name: string; email: string; line: string }[];
+};
 
 export type RequestSummary = {
   id: string;
@@ -251,7 +264,7 @@ export type RequestDetail = RequestSummary & {
   /** Admins and the request's owner (the department manager) may reassign its tasks. */
   canAssign?: boolean;
   tasks: TaskItem[];
-  comments: { id: string; body: string; createdAt: string; author: UserLite | null }[];
+  comments: RequestComment[];
 };
 export type RequestActivity = { id: string; summary: string; createdAt: string; actor: { name: string } | null };
 export type RequestResponse = { request: RequestDetail; activity: RequestActivity[] };

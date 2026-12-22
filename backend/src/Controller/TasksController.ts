@@ -7,6 +7,7 @@ import * as ProjectService from "../Application/Tasks/ProjectService";
 import * as AttachmentService from "../Application/Tasks/AttachmentService";
 import * as PhaseService from "../Application/Tasks/PhaseService";
 import * as ApprovalService from "../Application/Tasks/ApprovalService";
+import * as PortalService from "../Application/Clients/PortalService";
 import { getProjectTeam } from "../Application/Tasks/ProjectTeam";
 import { me, requireAdmin } from "./Middleware/auth";
 
@@ -69,6 +70,12 @@ tasksController.patch("/tasks/:number/phases/:phase", async (req, res) => {
 
 tasksController.post("/tasks/:number/phases/:phase/:action", async (req, res) => {
   res.json(await PhaseService.act(me(req), String(req.params.number), req.params.phase as PhaseService.PhaseName, String(req.params.action)));
+});
+
+// Answering the client, kept on the request. Open to anyone who can see the request,
+// which includes everybody holding a task on it — they are the ones with the answer.
+tasksController.post("/tasks/:number/reply-client", async (req, res) => {
+  res.status(201).json(await PortalService.replyToClient(me(req), String(req.params.number), req.body));
 });
 
 tasksController.post("/tasks/:number/comments", async (req, res) => {

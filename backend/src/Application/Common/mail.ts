@@ -11,6 +11,7 @@
 //   a request raised           -> its approvers (Gabriel or Elie)
 //   a request opened by one of them -> the other approvers, so nothing opens unseen
 //   a client follows up            -> the approvers and whoever holds the work
+//   Apex replies to the client     -> the client's own people, copies as configured
 //   a request is decided       -> its author, and its new owner on approval
 //
 // Every send is best-effort: an in-app Notification has already been written by the
@@ -368,6 +369,40 @@ export async function mailClientFollowUp(opts: {
       quote: opts.message,
       action: open(opts.request),
       note: "Replying to this email answers the client directly. The message is also on the request.",
+    },
+  });
+}
+
+/**
+ * Apex answering the client, from the request itself.
+ *
+ * The mirror of a follow-up, and sent the same way: as the person who wrote it, so a
+ * reply from the client reaches them rather than a shared mailbox — and falling back to
+ * the shared From on its own, since no client address is on our domain.
+ */
+export async function mailApexReply(opts: {
+  request: RequestLike;
+  from: { name: string; email: string };
+  message: string;
+  to: { name: string; email: string }[];
+  cc: { name: string; email: string }[];
+  bcc: { name: string; email: string }[];
+}) {
+  const addresses = (list: { email: string }[]) => list.filter((r) => r.email).map((r) => r.email);
+  const to = addresses(opts.to);
+  if (!to.length) return;
+  await sendMail({
+    to,
+    cc: addresses(opts.cc),
+    bcc: addresses(opts.bcc),
+    from: opts.from,
+    subject: `${ref(opts.request)} — ${opts.request.title}`,
+    blocks: {
+      heading: `A reply on ${ref(opts.request)}`,
+      intro: `${opts.from.name} answered your message about ${opts.request.title}.`,
+      quote: opts.message,
+      action: open(opts.request, "Open it in your portal"),
+      note: "Replying to this email reaches them directly, and your reply is kept on the request.",
     },
   });
 }

@@ -14,6 +14,7 @@ import { useMe } from "@/hooks/useAuth";
 import { useLookups } from "@/hooks/useLookups";
 import { AP_Avatar } from "@/components/AP_Avatar";
 import { AP_Badge } from "@/components/AP_Badge";
+import { AP_Correspondence } from "@/components/AP_Correspondence";
 import { AP_Button } from "@/components/AP_Button";
 import { AP_Card } from "@/components/AP_Card";
 import { AP_CardHeader } from "@/components/AP_CardHeader";
@@ -222,10 +223,16 @@ function RequestView({ r, activity }: { r: RequestDetail; activity: RequestActiv
             </div>
           </AP_Card>
 
+          {/* Correspondence first, discussion after: what the client has been told is the
+              thing somebody picking this up needs, and it was buried in the comments. */}
+          {r.client && <AP_Correspondence number={r.number} client={r.client.name} messages={r.comments} />}
+
           <AP_Card>
-            <AP_CardHeader title={`Comments (${r.comments.length})`} />
+            <AP_CardHeader title={`Comments (${r.comments.filter((c) => c.kind === "NOTE").length})`} description="Internal discussion. The client never sees these." />
             <ul className="divide-y divide-slate-100">
-              {r.comments.map((c) => (
+              {r.comments
+                .filter((c) => c.kind === "NOTE")
+                .map((c) => (
                 <li key={c.id} className="flex gap-3 px-5 py-3">
                   <AP_Avatar name={c.author?.name ?? "?"} src={c.author?.avatarUrl} size={30} />
                   <div className="min-w-0">
