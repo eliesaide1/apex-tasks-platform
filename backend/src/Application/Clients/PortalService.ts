@@ -503,34 +503,49 @@ export async function files(user: UserDoc, numberParam: string) {
     .populate("author", "name")
     .lean();
 
+  type Stored = { _id: unknown; filename: string; size?: number; contentType?: string; uploadedAt?: Date; uploadedBy?: unknown };
+  const ownFiles = (own?.attachments as Stored[]) ?? [];
+  const messageFiles = rows.flatMap((c) => ((c.attachments as Stored[]) ?? []).map((a) => ({ a, c })));
+
+  /**
+   * Who put each file here, rather than who owns the thing it hangs off.
+   *
+   * These are not the same person often enough to matter: anyone working a request can
+   * attach to any message in its thread, and a request raised by one person collects
+   * files from everyone afterwards. Reading the owner's name was quietly wrong every
+   * time it differed, which is exactly the case somebody is looking at the list to settle.
+   */
+  const uploaders = [...ownFiles, ...messageFiles.map((m) => m.a)].map((a) => a.uploadedBy).filter(Boolean);
+  const people = uploaders.length ? await User.find({ _id: { $in: uploaders } }).select("name").lean() : [];
+  const nameOf = new Map(people.map((p) => [String(p._id), p.name]));
+  const uploader = (a: Stored, fallback: string) => (a.uploadedBy && nameOf.get(String(a.uploadedBy))) || fallback;
+
   // What the request arrived with sits in the same list as everything sent since: a
   // person looking for "the file about this" does not care which of those it was.
-  const onRequest = ((own?.attachments as { _id: unknown; filename: string; size?: number; contentType?: string; uploadedAt?: Date }[]) ?? []).map((a) => ({
+  const onRequest = ownFiles.map((a) => ({
     id: String(a._id),
     messageId: "",
     filename: a.filename,
     size: a.size ?? 0,
     contentType: a.contentType ?? "application/octet-stream",
     kind: "REQUEST",
-    author: (own?.createdBy as { name?: string } | null)?.name ?? "",
+    author: uploader(a, (own?.createdBy as { name?: string } | null)?.name ?? ""),
     at: a.uploadedAt ?? (own?.createdAt as Date),
   }));
 
   return {
     files: [
       ...onRequest,
-      ...rows.flatMap((c) =>
-      ((c.attachments as { _id: unknown; filename: string; size?: number; contentType?: string; uploadedAt?: Date }[]) ?? []).map((a) => ({
+      ...messageFiles.map(({ a, c }) => ({
         id: String(a._id),
         messageId: String(c._id),
         filename: a.filename,
         size: a.size ?? 0,
         contentType: a.contentType ?? "application/octet-stream",
         kind: String(c.kind ?? "NOTE"),
-        author: (c.author as { name?: string } | null)?.name ?? "Apex",
+        author: uploader(a, (c.author as { name?: string } | null)?.name ?? "Apex"),
         at: a.uploadedAt ?? (c.createdAt as Date),
       })),
-      ),
     ],
   };
 }
