@@ -50,7 +50,7 @@ export default function SettingsScreen() {
       <AP_Card>
         <AP_CardHeader
           title="Who else client follow-ups reach"
-          description="Every follow-up already reaches whoever is holding the work (To) and the approvers (Cc). These are addresses added to those lines — a shared mailbox, say, which belongs to nobody and so cannot be worked out from the request."
+          description="Every follow-up already reaches whoever is holding the work (To) and the approvers (Cc). These are addresses added to those lines — a shared mailbox, say, which belongs to nobody and so cannot be worked out from the request. They apply to every client's correspondence, whichever team the work sits with: an address here will see the Technology threads as well as the Sales ones."
         />
         <AP_QueryState isLoading={q.isLoading} error={q.error}>
           <div className="space-y-5 px-5 pb-5">
