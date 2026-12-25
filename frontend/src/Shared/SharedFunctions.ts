@@ -10,8 +10,17 @@ export function formValues(form: HTMLFormElement): Record<string, unknown> {
     // A checkbox with an explicit value (value="<id>") is part of a list, even when only one exists.
     const isListCheckbox = el instanceof HTMLInputElement && el.type === "checkbox" && el.value !== "on";
     const isCheckbox = el instanceof HTMLInputElement && el.type === "checkbox" && !isListCheckbox;
-    const isMulti = isListCheckbox || (el instanceof HTMLSelectElement && el.multiple) || el instanceof RadioNodeList;
-    out[key] = isCheckbox ? all.length === 1 : isMulti || all.length > 1 ? all : all[0];
+    /**
+     * Several controls can share a name for two different reasons, and only one of them
+     * means a list. A radio group is many inputs offering one answer — picking a colour
+     * out of six — and sending that as an array of one is how a form that looks right
+     * fails on save with "expected string, received array". Checkboxes sharing a name
+     * really are a list.
+     */
+    const grouped = el instanceof RadioNodeList ? Array.from(el) : [];
+    const isRadioGroup = grouped.length > 0 && grouped.every((n) => n instanceof HTMLInputElement && n.type === "radio");
+    const isMulti = isListCheckbox || (el instanceof HTMLSelectElement && el.multiple) || (el instanceof RadioNodeList && !isRadioGroup);
+    out[key] = isCheckbox ? all.length === 1 : isMulti || (all.length > 1 && !isRadioGroup) ? all : all[0];
   }
   // Unchecked single checkboxes are absent from FormData: report them as false.
   for (const el of Array.from(form.elements)) {
