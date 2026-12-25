@@ -65,7 +65,7 @@ export function AP_AvailabilityEditor({
           const windows = rows.filter((r) => r.dayOfWeek === day);
           return (
             <div key={day} className="flex flex-col gap-3 p-4 md:flex-row md:items-start">
-              <div className="w-40 shrink-0">
+              <div className="w-full shrink-0 md:w-40">
                 <p className="text-sm font-semibold text-slate-800">{DAYS[day]}</p>
                 <AP_Select
                   value={mode}
@@ -118,7 +118,7 @@ export function AP_AvailabilityEditor({
                         placeholder="Note (optional)"
                         maxLength={200}
                         onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, note: e.target.value } : r)))}
-                        className="min-w-40 flex-1 py-1.5"
+                        className="w-full py-1.5 sm:min-w-40 sm:flex-1"
                         aria-label="Note"
                       />
                       <button

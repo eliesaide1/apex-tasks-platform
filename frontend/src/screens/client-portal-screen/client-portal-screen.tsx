@@ -112,7 +112,7 @@ function Rows({ requests, onOpen }: { requests: PortalRequest[]; onOpen: (n: num
               <button
                 type="button"
                 onClick={() => onOpen(r.number)}
-                className="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50"
+                className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 text-left hover:bg-slate-50"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold text-slate-900">

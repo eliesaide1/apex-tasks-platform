@@ -158,7 +158,7 @@ export default function LeadsScreen() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search company or contact"
-                className="w-56"
+                className="w-full sm:w-56"
               />
               {board?.canAssign && (
                 <AP_Select value={owner} onChange={(e) => setOwner(e.target.value)} className="w-44">

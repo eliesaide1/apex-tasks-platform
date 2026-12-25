@@ -23,13 +23,13 @@ export default function ActivityScreen() {
     <div>
       <AP_PageHeader title="Activity log" description="Who changed what, most recent first (last 200 entries)." />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <AP_Select value={entity} onChange={(e) => setEntity(e.target.value)} className="w-48" aria-label="Type">
+        <AP_Select value={entity} onChange={(e) => setEntity(e.target.value)} className="w-full sm:w-48" aria-label="Type">
           <option value="">All types</option>
           {data?.entities.map((e) => (
             <option key={e}>{e}</option>
           ))}
         </AP_Select>
-        <AP_Select value={user} onChange={(e) => setUser(e.target.value)} className="w-48" aria-label="Person">
+        <AP_Select value={user} onChange={(e) => setUser(e.target.value)} className="w-full sm:w-48" aria-label="Person">
           <option value="">Everyone</option>
           {users.map((p) => (
             <option key={p.id} value={p.id}>

@@ -75,7 +75,7 @@ export function AP_RequestApproval({ number, approval }: { number: number; appro
             onChange={(e) => setNote(e.target.value)}
             maxLength={500}
             placeholder="Why not? (optional, the author sees this)"
-            className="min-w-56 flex-1"
+            className="min-w-0 flex-1 sm:min-w-56"
           />
           <AP_Button type="submit" size="sm" variant="danger" disabled={busy}>
             Confirm reject

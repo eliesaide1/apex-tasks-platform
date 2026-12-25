@@ -81,7 +81,7 @@ export function AP_PostRow({ post, showOwner }: { post: ContentPost; showOwner: 
         {published && <Check className="size-3.5" />}
       </button>
 
-      <div className="min-w-48 flex-1">
+      <div className="min-w-0 flex-1 sm:min-w-48">
         <p className="text-sm font-semibold text-slate-900">
           {post.title}
           {post.url && (

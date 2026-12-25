@@ -105,7 +105,7 @@ export function AP_Correspondence({ number, client, messages }: { number: number
             ))}
           </ul>
         )}
-        <div className="mt-2 flex items-center gap-3">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
           <AP_Button type="submit" size="sm" disabled={reply.isPending || uploading || !hasWords(text)}>
             <Send className="size-3.5" /> {uploading ? "Attaching…" : reply.isPending ? "Sending…" : "Send to client"}
           </AP_Button>

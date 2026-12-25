@@ -81,7 +81,7 @@ export function AP_Thread({
               ))}
             </ul>
             {total > messages.length && (
-              <div className="mt-2 flex items-center gap-3">
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <AP_Button type="button" size="sm" variant="secondary" onClick={() => setShown(shown + PAGE)}>
                   Show older
                 </AP_Button>

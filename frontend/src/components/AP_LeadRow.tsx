@@ -75,7 +75,7 @@ export function AP_LeadRow({ lead, showOwner }: { lead: Lead; showOwner: boolean
         {lead.stage !== "TO_CONTACT" && <Check className="size-3.5" />}
       </button>
 
-      <div className="min-w-48 flex-1">
+      <div className="min-w-0 flex-1 sm:min-w-48">
         <p className="text-sm font-semibold text-slate-900">{lead.company}</p>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
           {lead.contactName && <span>{lead.contactName}</span>}

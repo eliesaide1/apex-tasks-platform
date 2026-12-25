@@ -147,7 +147,7 @@ function AddressLine({
         </ul>
       )}
       <form onSubmit={add} className="relative flex flex-wrap items-start gap-2">
-        <div className="relative w-64">
+        <div className="relative w-full sm:w-64">
           <AP_Input
             value={adding}
             onChange={(e) => setAdding(e.target.value)}

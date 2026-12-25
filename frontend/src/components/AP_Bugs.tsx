@@ -107,7 +107,7 @@ export function AP_Bugs({ number }: { number: number }) {
             value={filters.q}
             onChange={(e) => setFilters({ ...filters, q: e.target.value })}
             placeholder="Find in what was seen or done"
-            className="w-64 py-1.5 pl-8"
+            className="w-full py-1.5 pl-8 sm:w-64"
             aria-label="Search the bugs"
           />
         </div>
@@ -216,7 +216,7 @@ function Row({ b, number }: { b: Bug; number: number }) {
             <div className="mt-3">
               <AP_FilePicker files={picked} onChange={setPicked} label="Attach a screenshot" />
             </div>
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
               <AP_Button type="submit" size="sm" disabled={update.isPending || uploading}>
                 {uploading ? "Attaching…" : update.isPending ? "Saving…" : "Save"}
               </AP_Button>
