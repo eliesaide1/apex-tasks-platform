@@ -40,11 +40,31 @@ export function AP_OrgChart({ people, departments = [], compact = false, initial
   const [searchOpen, setSearchOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
 
-  // People visible after the team filter; managers outside the set make their reports roots.
-  const visible = useMemo(
-    () => (deptFilter ? people.filter((p) => p.departmentId === deptFilter) : people),
-    [people, deptFilter],
-  );
+  /**
+   * People visible after the team filter: the team, and everyone who reports to them.
+   *
+   * Keeping only the people filed under the team turned a chart into a list of one. The
+   * CEO's reports are the heads of the other teams by definition, so filtering to the
+   * executive office showed him alone and said nothing — which is the opposite of what
+   * somebody picking a team off a chart is asking for. Each card names its own team, so a
+   * marketing manager shown under the CEO still reads as marketing.
+   */
+  const visible = useMemo(() => {
+    if (!deptFilter) return people;
+    const keep = new Set(people.filter((p) => p.departmentId === deptFilter).map((p) => p.id));
+    // Walk down until nothing new is found: reports of reports belong here too, however
+    // many teams deep the line happens to run.
+    for (let added = true; added; ) {
+      added = false;
+      for (const p of people) {
+        if (!keep.has(p.id) && p.managerId && keep.has(p.managerId)) {
+          keep.add(p.id);
+          added = true;
+        }
+      }
+    }
+    return people.filter((p) => keep.has(p.id));
+  }, [people, deptFilter]);
 
   const { roots, children, parent, depthOf } = useMemo(() => {
     const ids = new Set(visible.map((p) => p.id));
