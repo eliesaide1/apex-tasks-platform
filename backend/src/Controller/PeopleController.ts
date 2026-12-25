@@ -17,6 +17,16 @@ peopleController.get("/org-chart", async (_req, res) => {
   res.json(await PeopleService.getOrgChart());
 });
 
+// Arranging the chart is the admins'. Reading it stays open to everyone: an org chart
+// nobody can see is a filing cabinet.
+peopleController.patch("/admin/org-chart/order", requireAdmin, async (req, res) => {
+  res.json(await PeopleService.setOrder(me(req), req.body));
+});
+
+peopleController.patch("/admin/org-chart/:id", requireAdmin, async (req, res) => {
+  res.json(await PeopleService.setManager(me(req), String(req.params.id), req.body));
+});
+
 peopleController.get("/people/:id", async (req, res) => {
   res.json(await PeopleService.getProfile(me(req), String(req.params.id)));
 });

@@ -2,8 +2,8 @@
 import { z } from "zod";
 import { Availability, Department, Task, User, type UserDoc } from "../../Model";
 import { isId } from "../../Infrastructure/Database/database";
-import { forbidden, HttpError, notFound } from "../Common/errors";
-import { parse, zRef, zText } from "../Common/validation";
+import { badRequest, forbidden, HttpError, notFound } from "../Common/errors";
+import { parse, zId, zRef, zText } from "../Common/validation";
 import { canSeeAllTasks, isManager, sameId } from "../Common/permissions";
 import { logActivity } from "../Common/activity";
 import { departmentList, deptJson, loadOrgPeople, validZone, wouldCreateCycle } from "./helpers";
@@ -101,4 +101,64 @@ export async function updateProfile(viewer: UserDoc, id: string, input: unknown)
     link: `/people/${id}`,
   });
   return person;
+}
+
+// ── Arranging the chart ──
+
+const placementSchema = z.object({ manager: zRef });
+const orderSchema = z.object({ ids: z.array(zId).max(100) });
+
+/**
+ * Move somebody under a different manager, from the chart itself.
+ *
+ * The same field the account form edits, reached from where the question is actually
+ * asked: looking at the chart is when you notice somebody is in the wrong place, and
+ * sending that person to Admin → Users to fix it is how a chart stays wrong.
+ */
+export async function setManager(admin: UserDoc, id: string, input: unknown) {
+  if (!isId(id)) throw notFound("Person not found.");
+  const { manager } = parse(placementSchema, input);
+  const person = await User.findById(id);
+  if (!person) throw notFound("Person not found.");
+  if (manager && !(await User.exists({ _id: manager, active: true }))) throw badRequest("Choose somebody who still works here.");
+  // A chart that loops is not a chart. The check walks up from the proposed manager and
+  // refuses if it arrives back at this person.
+  if (await wouldCreateCycle(id, manager)) {
+    throw badRequest("That person reports to this one, directly or indirectly. Pick somebody else.");
+  }
+
+  const from = person.manager ? await User.findById(person.manager).select("name").lean() : null;
+  const to = manager ? await User.findById(manager).select("name").lean() : null;
+  person.manager = (manager as never) ?? null;
+  await person.save();
+  await logActivity({
+    actor: admin.id,
+    entity: "User",
+    entityId: person.id,
+    action: "updated",
+    summary: to ? `moved ${person.name} under ${to.name}${from ? ` (was ${from.name})` : ""}` : `moved ${person.name} to the top of the chart`,
+    link: "/org-chart",
+  });
+  return { ok: true };
+}
+
+/**
+ * The order of one manager's reports, as a list rather than a number per person.
+ *
+ * Sending the whole row means the result is whatever the chart showed when it was
+ * dragged, instead of each card holding an opinion about its own position that has to
+ * agree with everybody else's.
+ */
+export async function setOrder(admin: UserDoc, input: unknown) {
+  const { ids } = parse(orderSchema, input);
+  await Promise.all(ids.map((id, i) => User.updateOne({ _id: id }, { orgOrder: i })));
+  await logActivity({
+    actor: admin.id,
+    entity: "User",
+    entityId: ids[0] ?? "",
+    action: "updated",
+    summary: "rearranged the org chart",
+    link: "/org-chart",
+  });
+  return { ok: true };
 }

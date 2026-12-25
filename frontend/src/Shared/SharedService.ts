@@ -443,6 +443,10 @@ export const RemoveTeamMember = (teamId: string, userId: string) => del<unknown>
 
 // ───────────────────────────── User accounts (admins) ─────────────────────────────
 
+// ── Arranging the org chart (admins) ──
+export const SetOrgManager = (id: string, manager: string | null) => patch<Ok>(`/admin/org-chart/${id}`, { manager });
+export const SetOrgOrder = (ids: string[]) => patch<Ok>("/admin/org-chart/order", { ids });
+
 export const GetAdminUsers = () => get<{ users: AdminUser[] }>("/admin/users");
 
 export const GetAdminUser = (id: string) => get<{ user: AccountUser }>(`/admin/users/${id}`);

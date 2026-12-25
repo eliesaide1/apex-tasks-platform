@@ -20,12 +20,17 @@ type Props = {
   compact?: boolean;
   initialDepth?: DepthOption;
   className?: string;
+  /**
+   * Edit mode. When given, a card is something to arrange rather than a profile to open —
+   * which is the whole difference between reading the chart and changing it.
+   */
+  onArrange?: (person: OrgPerson) => void;
 };
 
 const ZOOM_STEPS = [0.5, 0.65, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
 
 /** Interactive org chart: search, depth, team filter, zoom/pan and print. */
-export function AP_OrgChart({ people, departments = [], compact = false, initialDepth = "1", className }: Props) {
+export function AP_OrgChart({ people, departments = [], compact = false, initialDepth = "1", className, onArrange }: Props) {
   const { labelOf } = useDeptCodes();
   const navigate = useNavigate();
   const [deptFilter, setDeptFilter] = useState("");
@@ -211,7 +216,10 @@ export function AP_OrgChart({ people, departments = [], compact = false, initial
           highlighted={focusId === p.id}
           onToggle={() => toggle(p.id)}
           onOpen={() => {
-            if (!suppressClick.current) navigate(`/people/${p.id}`);
+            if (suppressClick.current) return;
+            // In edit mode a card is a thing to move, not a profile to read.
+            if (onArrange) onArrange(p);
+            else navigate(`/people/${p.id}`);
           }}
         />
         {isOpen && kids.length > 0 && <ul>{kids.map((k) => renderNode(k, nextSeen))}</ul>}
@@ -364,7 +372,9 @@ export function AP_OrgChart({ people, departments = [], compact = false, initial
                         highlighted={focusId === p.id}
                         onToggle={() => toggle(partnerKey)}
                         onOpen={() => {
-                          if (!suppressClick.current) navigate(`/people/${p.id}`);
+                          if (suppressClick.current) return;
+                          if (onArrange) onArrange(p);
+                          else navigate(`/people/${p.id}`);
                         }}
                       />
                       </div>

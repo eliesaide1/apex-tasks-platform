@@ -38,12 +38,15 @@ export type OrgPerson = {
   departmentId: string | null;
   departmentName: string | null;
   departmentColor: string | null;
+  orgOrder: number;
 };
 
 /** Active people shaped for the org chart. */
 export async function loadOrgPeople(filter: { department?: string } = {}): Promise<OrgPerson[]> {
   const [users, depts] = await Promise.all([
-    User.find({ active: true, ...STAFF, ...filter }).sort({ name: 1 }).select("name title avatarUrl manager department").lean(),
+    // Placed order first, then name: everybody starts at 0 until somebody arranges them,
+    // so an untouched chart still reads alphabetically.
+    User.find({ active: true, ...STAFF, ...filter }).sort({ orgOrder: 1, name: 1 }).select("name title avatarUrl manager department orgOrder").lean(),
     Department.find().select("name color").lean(),
   ]);
   const deptById = new Map(depts.map((d) => [String(d._id), d]));
@@ -58,6 +61,7 @@ export async function loadOrgPeople(filter: { department?: string } = {}): Promi
       departmentId: u.department ? String(u.department) : null,
       departmentName: d?.name ?? null,
       departmentColor: d?.color ?? null,
+      orgOrder: (u.orgOrder as number) ?? 0,
     };
   });
 }

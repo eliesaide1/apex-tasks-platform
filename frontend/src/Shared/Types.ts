@@ -371,6 +371,8 @@ export type OrgPerson = {
   departmentId: string | null;
   departmentName: string | null;
   departmentColor: string | null;
+  /** Where they sit among the people reporting to the same manager. */
+  orgOrder: number;
 };
 
 export type DirectoryPerson = {

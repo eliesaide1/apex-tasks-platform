@@ -35,6 +35,11 @@ const userSchema = new Schema(
     // Set only on CLIENT accounts: which client this person signs in on behalf of. It is
     // the whole of their access — every request they can see is one filed against it.
     client: { type: ObjectId, ref: "Client", default: null },
+    // Where this person sits among the people who report to the same manager. Alphabetical
+    // order is a fact about names, not about the company: the chart is read as a statement
+    // of how the place is arranged, and the senior person belonging second from the left
+    // is part of that statement.
+    orgOrder: { type: Number, default: 0 },
     department: { type: ObjectId, ref: "Department", default: null },
     // New-request approval. Flags rather than names, so the chain survives people
     // changing roles or leaving.
