@@ -425,6 +425,8 @@ export async function addComment(user: UserDoc, numberParam: string, input: unkn
  * it is the gate before work counts as finished.
  */
 export async function listAwaitingSignOff(user: UserDoc) {
+  const probe = await Request.aggregate([{ $group: { _id: "$signOff.status", n: { $sum: 1 } } }]);
+  console.log("SIGNOFF PROBE", JSON.stringify(probe));
   const requests = await Request.find({ "signOff.status": "PENDING" })
     .sort({ closedAt: -1 })
     .populate("project", "code name color")
