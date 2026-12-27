@@ -55,7 +55,13 @@ export type FollowUpRecipients = {
 };
 
 /** Portal settings an admin can change without a deploy. */
-export type PortalSettings = { clientFollowUpTo: string[]; clientFollowUpCc: string[]; clientFollowUpBcc: string[] };
+export type PortalSettings = {
+  clientFollowUpTo: string[];
+  clientFollowUpCc: string[];
+  clientFollowUpBcc: string[];
+  /** Which task statuses email the admins when somebody moves a task into them. */
+  taskStatusEmails: string[];
+};
 
 export type LoginCredentials = { email: string; password: string };
 export type ChangePasswordRequest = { current: string; next: string; confirm: string };

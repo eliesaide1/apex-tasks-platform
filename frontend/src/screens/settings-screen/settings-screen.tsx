@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { GetAdminUsers, GetSettings, UpdateSettings } from "@/Shared/SharedService";
+import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "@/Shared/constants";
+import { AP_Checkbox } from "@/components/AP_Checkbox";
 import type { AdminUser, PortalSettings } from "@/Shared/Types";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -12,7 +14,7 @@ import { AP_Input } from "@/components/AP_Input";
 import { AP_PageHeader } from "@/components/AP_PageHeader";
 import { AP_QueryState } from "@/components/AP_QueryState";
 
-const EMPTY: PortalSettings = { clientFollowUpTo: [], clientFollowUpCc: [], clientFollowUpBcc: [] };
+const EMPTY: PortalSettings = { clientFollowUpTo: [], clientFollowUpCc: [], clientFollowUpBcc: [], taskStatusEmails: [] };
 
 const LINES: { key: keyof PortalSettings; label: string; hint: string }[] = [
   { key: "clientFollowUpTo", label: "To", hint: "Addressed openly, alongside whoever is holding the work." },
@@ -47,6 +49,34 @@ export default function SettingsScreen() {
   return (
     <div className="max-w-2xl">
       <AP_PageHeader title="Settings" description="Portal-wide settings. Only the CEO and the CTO can change these." />
+      <AP_Card className="mb-6">
+        <AP_CardHeader
+          title="When a task moves"
+          description="The CEO and the CTO are emailed whenever somebody moves a task into one of these. By status rather than by person, so anybody who joins is covered from their first day without being added to a list."
+        />
+        <div className="space-y-2 px-5 pb-5">
+          {TASK_STATUSES.map((status) => (
+            <div key={status}>
+              <AP_Checkbox
+                label={TASK_STATUS_LABELS[status as TaskStatus]}
+                checked={draft.taskStatusEmails.includes(status)}
+                onChange={(e) => {
+                  const next = e.target.checked
+                    ? [...draft.taskStatusEmails, status]
+                    : draft.taskStatusEmails.filter((s) => s !== status);
+                  setDraft((d) => ({ ...d, taskStatusEmails: next }));
+                  setSaved(false);
+                }}
+              />
+            </div>
+          ))}
+          <p className="pt-1 text-xs text-slate-500">
+            Whoever made the change is left off their own email. With a lot of work in flight, “In progress” is the one that arrives most —
+            untick it here rather than filtering it in your inbox.
+          </p>
+        </div>
+      </AP_Card>
+
       <AP_Card>
         <AP_CardHeader
           title="Who else client follow-ups reach"
@@ -65,12 +95,6 @@ export default function SettingsScreen() {
               />
             ))}
 
-            <div className="flex items-center gap-3 border-t border-slate-100 pt-4">
-              <AP_Button type="button" disabled={save.isPending} onClick={() => save.mutate({ ...draft })}>
-                {save.isPending ? "Saving…" : "Save"}
-              </AP_Button>
-              {saved && <span className="text-sm font-medium text-emerald-700">Saved. It applies to the next follow-up.</span>}
-            </div>
             <p className="text-xs text-slate-500">
               Clients are shown the whole header — From, To, Cc and Bcc — before they write, so nothing added here is a silent copy. An
               address already on the message as somebody's account is skipped rather than listed twice.
@@ -78,6 +102,15 @@ export default function SettingsScreen() {
           </div>
         </AP_QueryState>
       </AP_Card>
+
+      {/* One save for the page: both cards are edits to the same settings, and a button
+          per card would make that look like two separate things to remember. */}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <AP_Button type="button" disabled={save.isPending} onClick={() => save.mutate({ ...draft })}>
+          {save.isPending ? "Saving…" : "Save settings"}
+        </AP_Button>
+        {saved && <span className="text-sm font-medium text-emerald-700">Saved. It applies from the next change.</span>}
+      </div>
     </div>
   );
 }

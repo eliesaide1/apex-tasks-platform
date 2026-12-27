@@ -10,6 +10,7 @@
 //   a task that skips approval -> the person it landed on, straight away
 //   a request raised           -> its approvers (Gabriel or Elie)
 //   a request opened by one of them -> the other approvers, so nothing opens unseen
+//   a task's status changes        -> the admins, for the statuses set in Settings
 //   a client follows up            -> the approvers and whoever holds the work
 //   Apex replies to the client     -> the client's own people, copies as configured
 //   a request is decided       -> its author, and its new owner on approval
@@ -247,6 +248,44 @@ export async function mailMentioned(opts: {
       list: opts.tasks.length
         ? opts.tasks.map((t) => ({ title: t.title, meta: `${t.status}${t.assignee ? ` · ${t.assignee}` : ""}` }))
         : [{ title: "No tasks on it yet" }],
+      action: open(opts.request),
+    },
+  });
+}
+
+/**
+ * Somebody moved a task, and the people answerable for delivery are told.
+ *
+ * Addressed by role rather than by a list of names: whoever is an admin on the day it
+ * happens gets it, so a person who joins next month is covered from their first task
+ * without anybody remembering to add them anywhere. The person who made the change is
+ * left off — they already know, and a mailbox full of your own actions is the fastest
+ * way to stop reading any of them.
+ */
+export async function mailTaskStatusChanged(opts: {
+  request: RequestLike;
+  task: { title: string };
+  status: string;
+  previous: string;
+  actor: { id?: string; name: string };
+}) {
+  const admins = await User.find({ role: "ADMIN", active: true, _id: { $ne: String(opts.actor.id ?? "") } })
+    .select("email")
+    .lean();
+  const to = admins.map((a) => a.email).filter(Boolean);
+  if (!to.length) return;
+  const actor = (await recipients([opts.actor.id]))[0];
+  await sendMail({
+    to,
+    from: actor ? { name: actor.name, email: actor.email } : undefined,
+    subject: `${ref(opts.request)} — ${opts.task.title} is ${opts.status.toLowerCase()}`,
+    blocks: {
+      heading: `${opts.task.title} — ${opts.status}`,
+      intro: `${opts.actor.name} moved this on ${ref(opts.request)}: ${opts.request.title}.`,
+      facts: [
+        { label: "Was", value: opts.previous },
+        { label: "Now", value: opts.status },
+      ],
       action: open(opts.request),
     },
   });

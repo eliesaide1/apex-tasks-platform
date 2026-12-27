@@ -5,9 +5,10 @@ import { badRequest, forbidden, notFound } from "../Common/errors";
 import { parse, zId } from "../Common/validation";
 import { canEditRequest, canEditTask, canManageTasks, sameId } from "../Common/permissions";
 import { logActivity, notify } from "../Common/activity";
-import { mailTaskApproved, mailTaskRaised, mailTaskRejected, mailTasksAssigned } from "../Common/mail";
+import { mailTaskApproved, mailTaskRaised, mailTaskRejected, mailTaskStatusChanged, mailTasksAssigned } from "../Common/mail";
 import { isId } from "../../Infrastructure/Database/database";
-import { TASK_STATUSES, TASK_STATUS_LABELS } from "../Shared/constants";
+import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "../Shared/constants";
+import { getSettings } from "../Core/SettingsService";
 import { findRequest, idOf, taskFields, taskInput } from "./TaskMappers";
 import { assertRefs } from "./RequestService";
 import { getProjectTeam } from "./ProjectTeam";
@@ -181,6 +182,7 @@ export async function setTaskStatus(user: UserDoc, id: string, input: unknown) {
   if (!canEditTask(user, task)) throw forbidden("You cannot change this task.");
   const { status } = parse(z.object({ status: z.enum(TASK_STATUSES) }), input);
   if (task.status === status) return;
+  const previous = task.status;
 
   task.status = status;
   task.completedAt = status === "DONE" ? new Date() : undefined;
@@ -189,6 +191,18 @@ export async function setTaskStatus(user: UserDoc, id: string, input: unknown) {
   await logActivity({ actor: user.id, entity: "Task", entityId: task.id, action: "status", summary: `marked "${task.title}" as ${TASK_STATUS_LABELS[status]}`, link });
   if (status === "DONE" || status === "BLOCKED") {
     await notify({ user: request.owner, actor: user.id, title: `Task ${TASK_STATUS_LABELS[status].toLowerCase()}: ${task.title}`, link });
+  }
+  // And the people answerable for delivery, by email, for whichever statuses they asked
+  // to hear about. Best-effort like every other send: the status is already saved.
+  const { taskStatusEmails } = await getSettings();
+  if (taskStatusEmails.includes(status)) {
+    await mailTaskStatusChanged({
+      request,
+      task: { title: task.title },
+      status: TASK_STATUS_LABELS[status],
+      previous: TASK_STATUS_LABELS[previous as TaskStatus] ?? previous,
+      actor: user,
+    });
   }
 }
 

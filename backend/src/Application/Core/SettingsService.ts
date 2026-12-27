@@ -6,9 +6,10 @@
 import { z } from "zod";
 import { Setting, type UserDoc } from "../../Model";
 import { parse } from "../Common/validation";
+import { TASK_STATUSES } from "../Shared/constants";
 import { logActivity } from "../Common/activity";
 
-const KEYS = ["clientFollowUpTo", "clientFollowUpCc", "clientFollowUpBcc"] as const;
+const KEYS = ["clientFollowUpTo", "clientFollowUpCc", "clientFollowUpBcc", "taskStatusEmails"] as const;
 
 const addresses = z
   .array(z.string().trim().toLowerCase().pipe(z.email("Enter valid email addresses.")))
@@ -28,6 +29,16 @@ const settingsSchema = z.object({
   clientFollowUpTo: addresses,
   clientFollowUpCc: addresses,
   clientFollowUpBcc: addresses,
+  /**
+   * Which task statuses email the admins — the CEO and the CTO — when somebody moves a
+   * task into them.
+   *
+   * By status rather than by person, so anybody who joins is covered from their first
+   * day without being added to a list somebody has to remember. All of them to begin
+   * with, because that is what was asked for; a team that finds every "in progress" too
+   * much can take it off here rather than wait for a deploy.
+   */
+  taskStatusEmails: z.array(z.enum(TASK_STATUSES)).max(10).default([...TASK_STATUSES]),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -37,7 +48,15 @@ export async function getSettings(): Promise<Settings> {
   const rows = await Setting.find({ key: { $in: [...KEYS] } }).lean();
   const byKey = new Map(rows.map((r) => [r.key, r.value]));
   const list = (key: string) => (Array.isArray(byKey.get(key)) ? (byKey.get(key) as string[]) : []);
-  return { clientFollowUpTo: list("clientFollowUpTo"), clientFollowUpCc: list("clientFollowUpCc"), clientFollowUpBcc: list("clientFollowUpBcc") };
+  // Never saved is not the same as deliberately emptied: an untouched portal emails on
+  // every status, and a portal where somebody has unticked all four emails on none.
+  const statuses = byKey.has("taskStatusEmails") ? list("taskStatusEmails") : [...TASK_STATUSES];
+  return {
+    clientFollowUpTo: list("clientFollowUpTo"),
+    clientFollowUpCc: list("clientFollowUpCc"),
+    clientFollowUpBcc: list("clientFollowUpBcc"),
+    taskStatusEmails: statuses as Settings["taskStatusEmails"],
+  };
 }
 
 export async function updateSettings(user: UserDoc, input: unknown) {
@@ -50,16 +69,19 @@ export async function updateSettings(user: UserDoc, input: unknown) {
     clientFollowUpTo: clean(body.clientFollowUpTo),
     clientFollowUpCc: clean(body.clientFollowUpCc),
     clientFollowUpBcc: clean(body.clientFollowUpBcc),
+    taskStatusEmails: body.taskStatusEmails,
   };
   for (const key of KEYS) await Setting.findOneAndUpdate({ key }, { value: next[key] }, { upsert: true });
 
-  const described = KEYS.map((k) => `${k.replace("clientFollowUp", "").toLowerCase()}: ${next[k].join(", ") || "nobody"}`).join("; ");
+  const described = (["clientFollowUpTo", "clientFollowUpCc", "clientFollowUpBcc"] as const)
+    .map((k) => `${k.replace("clientFollowUp", "").toLowerCase()}: ${next[k].join(", ") || "nobody"}`)
+    .join("; ");
   await logActivity({
     actor: user.id,
     entity: "Setting",
-    entityId: "clientFollowUp",
+    entityId: "portal",
     action: "updated",
-    summary: `set who else client follow-ups reach — ${described}`,
+    summary: `updated the email settings — ${described}; task statuses emailing the admins: ${next.taskStatusEmails.join(", ") || "none"}`,
     link: "/admin/settings",
   });
   return next;
