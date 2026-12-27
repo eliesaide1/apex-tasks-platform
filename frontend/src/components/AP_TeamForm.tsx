@@ -49,7 +49,7 @@ export function AP_TeamForm({ team, values }: { team?: Team; values: TeamFormVal
           <AP_Textarea name="description" defaultValue={values.description} rows={3} />
         </AP_Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <AP_Field label="Team lead" hint="The lead is added to the team automatically.">
+          <AP_Field label="Team lead" hint="The lead joins the team — unless they are an admin standing in, who stays where they are.">
             <AP_Select name="lead" defaultValue={values.lead}>
               <option value="">— No lead</option>
               {users.map((p) => (

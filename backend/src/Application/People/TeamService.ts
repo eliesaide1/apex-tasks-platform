@@ -7,6 +7,7 @@ import { HttpError, notFound } from "../Common/errors";
 import { parse, zId, zRef } from "../Common/validation";
 import { canSeeAllTasks, isManager } from "../Common/permissions";
 import { logActivity } from "../Common/activity";
+import { isAdmin } from "../Common/permissions";
 import { loadOrgPeople } from "./helpers";
 
 /** Open (not done) tasks per assignee id. */
@@ -96,8 +97,19 @@ export async function saveTeam(actor: UserDoc, id: string | null, input: unknown
   } else {
     team = await Department.create(data);
   }
-  // The lead belongs to the team they lead.
-  if (team.lead) await User.updateOne({ _id: team.lead }, { department: team._id });
+  /**
+   * The lead belongs to the team they lead — unless they are an admin standing in.
+   *
+   * A team without a head gets one of the admins until it has its own, and that is an
+   * arrangement about who answers for the work, not about where the person sits. Moving
+   * them took the CEO out of the executive office and into marketing, and covering a
+   * second team moved him again, so the only way to lead two teams was to belong to
+   * neither properly.
+   */
+  if (team.lead) {
+    const lead = await User.findById(team.lead).select("role department");
+    if (lead && !isAdmin(lead)) await User.updateOne({ _id: team.lead }, { department: team._id });
+  }
 
   await logActivity({
     actor: actor.id,
@@ -129,8 +141,11 @@ export async function addMember(actor: UserDoc, teamId: string, input: unknown) 
   if (!team) throw notFound("Team not found.");
   const user = await User.findByIdAndUpdate(userId, { department: team._id }, { new: true });
   if (!user) throw notFound("Person not found.");
-  // Moving a team's lead elsewhere leaves that team without a lead.
-  await Department.updateMany({ _id: { $ne: team._id }, lead: user._id }, { lead: null });
+  // Moving somebody into a team gives up whatever they were leading elsewhere, because a
+  // lead who has left is a team with nobody answering for it. An admin keeps theirs: they
+  // are standing in for teams they were never a member of, so moving them between teams
+  // says nothing about those arrangements.
+  if (!isAdmin(user)) await Department.updateMany({ _id: { $ne: team._id }, lead: user._id }, { lead: null });
   await logActivity({
     actor: actor.id,
     entity: "Department",
