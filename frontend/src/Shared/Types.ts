@@ -422,6 +422,16 @@ export type ProfileResponse = {
   canEdit: boolean;
 };
 
+/** A team as the org chart draws it: where it sits, and who answers for it. */
+export type OrgDept = {
+  id: string;
+  name: string;
+  color: string;
+  description?: string | null;
+  parentId: string | null;
+  lead: { name: string; title: string | null } | null;
+};
+
 export type Team = {
   id: string;
   name: string;
@@ -429,6 +439,8 @@ export type Team = {
   color: string;
   order: number;
   lead: string | null;
+  /** The team this one sits under on the chart. Null is top level. */
+  parent?: string | null;
 };
 
 export type TeamsResponse = {

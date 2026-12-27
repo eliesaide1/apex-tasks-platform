@@ -79,6 +79,7 @@ const teamSchema = z.object({
     .transform((v) => (v ? v : null)),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a colour"),
   lead: zRef,
+  parent: zRef,
   order: z.coerce.number().int().min(0).max(999),
 });
 
@@ -89,6 +90,23 @@ export async function saveTeam(actor: UserDoc, id: string | null, input: unknown
   const clash = await Department.findOne({ name: data.name, ...(id ? { _id: { $ne: id } } : {}) });
   if (clash) throw new HttpError(409, "A team with that name already exists.");
   if (data.lead && !(await User.exists({ _id: data.lead }))) throw new HttpError(400, "Unknown team lead.");
+  if (data.parent) {
+    if (!(await Department.exists({ _id: data.parent }))) throw new HttpError(400, "Unknown parent team.");
+    if (id && String(data.parent) === id) throw new HttpError(400, "A team cannot sit under itself.");
+    // Walking up from the proposed parent must not arrive back here: a loop in the chart
+    // is not a hierarchy, and it would hang anything that tries to draw it.
+    if (id) {
+      const all = await Department.find().select("parent").lean();
+      const parentOf = new Map(all.map((d) => [String(d._id), d.parent ? String(d.parent) : null]));
+      const seen = new Set<string>();
+      let cur: string | null | undefined = String(data.parent);
+      while (cur && !seen.has(cur)) {
+        if (cur === id) throw new HttpError(400, "That team already sits under this one.");
+        seen.add(cur);
+        cur = parentOf.get(cur);
+      }
+    }
+  }
 
   let team;
   if (id) {

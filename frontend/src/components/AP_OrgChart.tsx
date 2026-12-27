@@ -9,7 +9,7 @@ import { AP_Avatar } from "./AP_Avatar";
 import { buttonClass } from "./AP_Button";
 import { useDeptCodes } from "@/hooks/useDeptCodes";
 
-type OrgDepartment = { id: string; name: string; color?: string };
+type OrgDepartment = { id: string; name: string; color?: string; parentId?: string | null };
 
 type DepthOption = "1" | "2" | "3" | "all";
 

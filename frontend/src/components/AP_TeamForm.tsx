@@ -16,13 +16,13 @@ import { AP_Textarea } from "./AP_Textarea";
 
 const SWATCHES = ["#087c73", "#00b3a4", "#0b1e2c", "#7c3aed", "#0891b2", "#f5bd1f", "#059669", "#dc2626", "#475569"];
 
-export type TeamFormValues = { name: string; description: string; color: string; lead: string; order: number };
+export type TeamFormValues = { name: string; description: string; color: string; lead: string; parent: string; order: number };
 
 /** Create or edit a team: name, description, lead, order and colour. */
 export function AP_TeamForm({ team, values }: { team?: Team; values: TeamFormValues }) {
   const navigate = useNavigate();
   const invalidate = useInvalidatePeople();
-  const { users } = useLookups();
+  const { users, departments: teams } = useLookups();
   const save = useApiMutation(
     (body: Record<string, unknown>) =>
       team ? UpdateTeam(team.id, body) : CreateTeam(body),
@@ -49,6 +49,21 @@ export function AP_TeamForm({ team, values }: { team?: Team; values: TeamFormVal
           <AP_Textarea name="description" defaultValue={values.description} rows={3} />
         </AP_Field>
         <div className="grid gap-4 sm:grid-cols-2">
+          {/* Where this team sits. A team under another is drawn beneath it on the chart,
+              which is the only thing this changes — it says nothing about who reports to
+              whom, which is a fact about people. */}
+          <AP_Field label="Sits under" hint="Leave empty for a team at the top of the chart.">
+            <AP_Select name="parent" defaultValue={values.parent}>
+              <option value="">— Top level</option>
+              {teams
+                .filter((t) => t.id !== team?.id)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+            </AP_Select>
+          </AP_Field>
           <AP_Field label="Team lead" hint="The lead joins the team — unless they are an admin standing in, who stays where they are.">
             <AP_Select name="lead" defaultValue={values.lead}>
               <option value="">— No lead</option>

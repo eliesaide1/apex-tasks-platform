@@ -30,6 +30,7 @@ import type {
   MyWeek,
   NotificationItem,
   OrgPerson,
+  OrgDept,
   ProfileResponse,
   ProjectRow,
   ClientRow,
@@ -419,7 +420,7 @@ export const ReplyToClient = (number: number, message: string) =>
 
 export const GetDirectory = () => get<{ people: DirectoryPerson[]; departments: DeptRef[] }>("/people");
 
-export const GetOrgChart = () => get<{ people: OrgPerson[]; departments: DeptRef[] }>("/org-chart");
+export const GetOrgChart = () => get<{ people: OrgPerson[]; departments: OrgDept[] }>("/org-chart");
 
 export const GetProfile = (id: string) => get<ProfileResponse>(`/people/${id}`);
 

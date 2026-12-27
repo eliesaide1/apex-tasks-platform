@@ -66,5 +66,19 @@ export async function loadOrgPeople(filter: { department?: string } = {}): Promi
   });
 }
 
-export const departmentList = () => Department.find().sort({ order: 1, name: 1 }).select("name color").lean();
-export const deptJson = (d: { _id: unknown; name: string; color: string }) => ({ id: String(d._id), name: d.name, color: d.color });
+export const departmentList = () => Department.find().sort({ order: 1, name: 1 }).select("name color parent lead description").populate("lead", "name title").lean();
+export const deptJson = (d: {
+  _id: unknown;
+  name: string;
+  color: string;
+  parent?: unknown;
+  description?: string | null;
+  lead?: unknown;
+}) => ({
+  id: String(d._id),
+  name: d.name,
+  color: d.color,
+  description: d.description ?? null,
+  parentId: d.parent ? String(d.parent) : null,
+  lead: d.lead && typeof d.lead === "object" ? { name: (d.lead as { name: string }).name, title: (d.lead as { title?: string }).title ?? null } : null,
+});
