@@ -26,6 +26,15 @@ const userSchema = new Schema(
     active: { type: Boolean, default: true },
     validUntil: Date,
     lastLoginAt: Date,
+    /**
+     * The last time they did anything, as opposed to the last time they typed a password.
+     *
+     * A session lasts two weeks, so somebody using the portal every day signs in roughly
+     * once a fortnight — which made "last sign-in" read as though the most active person
+     * in the company had wandered off. Written at most once every few minutes, because
+     * the question it answers is "are they around", not "what millisecond was that".
+     */
+    lastSeenAt: Date,
     // Sessions issued before this are refused, which ends them without touching anyone
     // else's. Stamped when an account's access is changed underneath the person holding
     // it — a sign-in address moving, say — since the session itself carries only the

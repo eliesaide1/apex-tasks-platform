@@ -27,12 +27,24 @@ const isStaleSession = (user: UserDoc, issuedAt: number) => {
   return !!cutoff && issuedAt < Math.floor(cutoff / 1000);
 };
 
+/** How stale "last seen" may get before it is worth another write. */
+const SEEN_EVERY = 5 * 60 * 1000;
+
 /** Loads the signed-in user (if any) onto req.user. Never rejects. */
 export const loadUser: RequestHandler = async (req, _res, next) => {
   const session = await verifySession(req.cookies?.[SESSION_COOKIE]);
   if (session) {
     const user = await User.findById(session.userId).catch(() => null);
-    if (user?.active && !isStaleSession(user, session.issuedAt)) req.user = user;
+    if (user?.active && !isStaleSession(user, session.issuedAt)) {
+      req.user = user;
+      // Not awaited and not allowed to fail the request: this is a note about activity,
+      // and every screen makes several calls — a write per call would be a write per
+      // click, which is a lot of database traffic to answer "are they around".
+      const last = user.lastSeenAt?.getTime() ?? 0;
+      if (Date.now() - last > SEEN_EVERY) {
+        void User.updateOne({ _id: user._id }, { lastSeenAt: new Date() }).catch(() => {});
+      }
+    }
   }
   next();
 };

@@ -40,7 +40,7 @@ async function checkRefs(data: { department: string | null; client?: string | nu
 export function listUsers() {
   return User.find()
     .sort({ active: -1, name: 1 })
-    .select("name email title role avatarUrl active mustChangePassword lastLoginAt department")
+    .select("name email title role avatarUrl active mustChangePassword lastLoginAt lastSeenAt department")
     .populate("department", "name");
 }
 

@@ -449,7 +449,12 @@ export type TeamResponse = {
   counts: { members: number; projects: number };
 };
 
-export type AdminUser = Person & { department: { id: string; name: string } | null; manager?: string | null };
+export type AdminUser = Person & {
+  department: { id: string; name: string } | null;
+  manager?: string | null;
+  /** The last time they did anything. Absent for an account that has never been used. */
+  lastSeenAt?: string | null;
+};
 export type AccountUser = Person & { department: string | null; manager: string | null; client: string | null };
 export type CreatedAccount = { user: AdminUser; tempPassword: string };
 

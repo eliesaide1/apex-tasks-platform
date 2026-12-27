@@ -61,7 +61,7 @@ export function AP_AdminUsersTable({ users }: { users: AdminUser[] }) {
             <th className="px-4 py-3">Team</th>
             <th className="px-4 py-3">Role</th>
             <th className="px-4 py-3">Status</th>
-            <th className="px-4 py-3">Last sign-in</th>
+            <th className="px-4 py-3">Last seen</th>
             <th className="px-4 py-3" />
           </tr>
         </thead>
@@ -100,7 +100,15 @@ export function AP_AdminUsersTable({ users }: { users: AdminUser[] }) {
                   <AP_Badge tone="green">Active</AP_Badge>
                 )}
               </td>
-              <td className="px-4 py-3 text-xs text-slate-500">{u.lastLoginAt ? formatAge(u.lastLoginAt) : "Never"}</td>
+              {/* When they were last doing something, not when they last typed a
+                  password — a session lasts a fortnight, so the two are not the same
+                  question. The sign-in is still there on hover. */}
+              <td
+                className="px-4 py-3 text-xs text-slate-500"
+                title={u.lastLoginAt ? `Last signed in ${formatAge(u.lastLoginAt)}` : "Has never signed in"}
+              >
+                {u.lastSeenAt ? formatAge(u.lastSeenAt) : u.lastLoginAt ? formatAge(u.lastLoginAt) : "Never"}
+              </td>
               <td className="px-4 py-3">
                 <div className="flex items-center justify-end gap-3">
                   <Link to={`/admin/users/${u.id}`} className="text-sm font-medium text-brand-700 hover:underline">
