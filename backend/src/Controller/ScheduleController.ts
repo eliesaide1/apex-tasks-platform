@@ -4,7 +4,7 @@ import * as ScheduleService from "../Application/Schedule/ScheduleService";
 import * as MeetingService from "../Application/Schedule/MeetingService";
 import * as AvailabilityService from "../Application/Schedule/AvailabilityService";
 import * as CalendarExportService from "../Application/Schedule/CalendarExportService";
-import { me, requireManager } from "./Middleware/auth";
+import { me, requireStaff } from "./Middleware/auth";
 
 export const scheduleController = Router();
 
@@ -17,23 +17,23 @@ scheduleController.get("/schedule", async (req, res) => {
 
 // ── Meetings ──
 
-scheduleController.get("/meetings/:id", requireManager, async (req, res) => {
+scheduleController.get("/meetings/:id", requireStaff, async (req, res) => {
   res.json(await MeetingService.getMeeting(me(req), String(req.params.id)));
 });
 
-scheduleController.get("/meetings-form-options", requireManager, async (_req, res) => {
+scheduleController.get("/meetings-form-options", requireStaff, async (_req, res) => {
   res.json(await MeetingService.formOptions());
 });
 
-scheduleController.post("/meetings", requireManager, async (req, res) => {
+scheduleController.post("/meetings", requireStaff, async (req, res) => {
   res.status(201).json(await MeetingService.createMeeting(me(req), req.body));
 });
 
-scheduleController.put("/meetings/:id", requireManager, async (req, res) => {
+scheduleController.put("/meetings/:id", requireStaff, async (req, res) => {
   res.json(await MeetingService.updateMeeting(me(req), String(req.params.id), req.body));
 });
 
-scheduleController.delete("/meetings/:id", requireManager, async (req, res) => {
+scheduleController.delete("/meetings/:id", requireStaff, async (req, res) => {
   await MeetingService.deleteMeeting(me(req), String(req.params.id));
   res.json({ ok: true });
 });

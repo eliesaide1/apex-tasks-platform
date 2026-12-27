@@ -2,7 +2,8 @@
 import { z } from "zod";
 import { Meeting, User, type UserDoc } from "../../Model";
 import { isId } from "../../Infrastructure/Database/database";
-import { notFound } from "../Common/errors";
+import { forbidden, notFound } from "../Common/errors";
+import { isManager, sameId } from "../Common/permissions";
 import { parse } from "../Common/validation";
 import { logActivity, notify } from "../Common/activity";
 import { DAYS } from "../Shared/constants";
@@ -20,10 +21,25 @@ export function validZone(tz: string) {
   }
 }
 
+/**
+ * Who may change a meeting once it exists: whoever called it, and the managers.
+ *
+ * Anybody can book a meeting — needing a manager to arrange a conversation is how
+ * meetings end up happening in WhatsApp instead. Changing one is narrower, because an
+ * attendee is not the organiser: moving somebody else's meeting, or cancelling the
+ * weekly team meeting from a member's account, is a different act from booking your own.
+ */
+function assertOrganiser(user: UserDoc, meeting: { organizer?: unknown; title?: string }) {
+  if (isManager(user) || sameId(meeting.organizer as string, user.id)) return;
+  throw forbidden("Only whoever called this meeting can change it.");
+}
+
+/** Loading one to edit follows the same rule as saving it: no form you cannot submit. */
 export async function getMeeting(user: UserDoc, id: string) {
   if (!isId(id)) throw notFound("Meeting not found.");
   const [meeting] = await loadMeetings({ _id: id });
   if (!meeting) throw notFound("Meeting not found.");
+  assertOrganiser(user, { organizer: meeting.organizerId });
   const team = await loadTeam();
   return {
     meeting,
@@ -138,6 +154,7 @@ export async function updateMeeting(user: UserDoc, id: string, input: unknown) {
   if (!isId(id)) throw notFound("Meeting not found.");
   const existing = await Meeting.findById(id);
   if (!existing) throw notFound("This meeting no longer exists.");
+  assertOrganiser(user, existing);
   const m = parse(meetingSchema, input);
   const attendees = await checkAttendees(m.attendees);
   // Existing attendees keep their RSVP; new ones start as pending.
@@ -157,6 +174,9 @@ export async function updateMeeting(user: UserDoc, id: string, input: unknown) {
 
 export async function deleteMeeting(user: UserDoc, id: string) {
   if (!isId(id)) throw notFound("Meeting not found.");
+  const found = await Meeting.findById(id);
+  if (!found) throw notFound("This meeting no longer exists.");
+  assertOrganiser(user, found);
   const meeting = await Meeting.findByIdAndDelete(id);
   if (!meeting) throw notFound("This meeting no longer exists.");
   await logActivity({ actor: user.id, entity: "Meeting", entityId: meeting.id, action: "deleted", summary: `cancelled meeting "${meeting.title}"`, link: MEETINGS_LINK });

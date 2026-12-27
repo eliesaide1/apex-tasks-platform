@@ -62,14 +62,17 @@ export const router = createBrowserRouter([
             children: [
               { path: "teams/new", lazy: screen(() => import("@/screens/team-form-screen/team-form-screen")) },
               { path: "teams/:id/edit", lazy: screen(() => import("@/screens/team-form-screen/team-form-screen")) },
-              { path: "schedule/meetings/new", lazy: screen(() => import("@/screens/meeting-new-screen/meeting-new-screen")) },
-              { path: "schedule/meetings/:id", lazy: screen(() => import("@/screens/meeting-edit-screen/meeting-edit-screen")) },
             ],
           },
 
           // Anyone may raise a request — that is what the approval step is for. Editing
           // and deleting it stay admin-only, enforced on the server.
           { path: "tasks/new", lazy: screen(() => import("@/screens/new-request-screen/new-request-screen")) },
+
+          // Anyone on staff may book a meeting; the server lets only whoever called one
+          // change it, so the edit screen refuses to open somebody else's.
+          { path: "schedule/meetings/new", lazy: screen(() => import("@/screens/meeting-new-screen/meeting-new-screen")) },
+          { path: "schedule/meetings/:id", lazy: screen(() => import("@/screens/meeting-edit-screen/meeting-edit-screen")) },
 
           // Admins (Gabriel and Elie)
           {

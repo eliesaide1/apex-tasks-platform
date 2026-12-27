@@ -50,11 +50,9 @@ export default function ScheduleScreen() {
             <AP_LinkButton to="/schedule/availability" variant="secondary" size="sm">
               <Pencil className="size-4" /> My availability
             </AP_LinkButton>
-            {manager && (
-              <AP_LinkButton to="/schedule/meetings/new" size="sm">
-                <Plus className="size-4" /> New meeting
-              </AP_LinkButton>
-            )}
+            <AP_LinkButton to="/schedule/meetings/new" size="sm">
+              <Plus className="size-4" /> New meeting
+            </AP_LinkButton>
           </>
         }
       />

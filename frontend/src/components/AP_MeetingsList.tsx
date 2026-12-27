@@ -48,7 +48,7 @@ export function AP_MeetingsList({
         <AP_EmptyState
           title="No meetings yet"
           description="Recurring check-ins and team meetings will show up here."
-          action={manager && <AP_LinkButton to="/schedule/meetings/new">New meeting</AP_LinkButton>}
+          action={<AP_LinkButton to="/schedule/meetings/new">New meeting</AP_LinkButton>}
         />
       </AP_Card>
     );
@@ -72,7 +72,9 @@ export function AP_MeetingsList({
                 </div>
                 <div className="flex items-center gap-2">
                   <AP_Badge tone={m.recurrence === "WEEKLY" ? "blue" : "purple"}>{m.recurrence === "WEEKLY" ? "Weekly" : "One time"}</AP_Badge>
-                  {manager && (
+                  {/* Changing a meeting belongs to whoever called it — an attendee is not
+                      the organiser — and to the managers. */}
+                  {(manager || m.organizerId === viewerId) && (
                     <Link
                       to={`/schedule/meetings/${m.id}`}
                       className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
