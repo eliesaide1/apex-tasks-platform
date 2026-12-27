@@ -11,6 +11,7 @@ import { AP_Card } from "@/components/AP_Card";
 import { AP_PageHeader } from "@/components/AP_PageHeader";
 import { AP_QueryState } from "@/components/AP_QueryState";
 import { DeleteMeeting } from "@/Shared/SharedService";
+import { confirmAction } from "@/Shared/SharedFunctions";
 
 export default function MeetingEditScreen() {
   useDocumentTitle("Edit meeting");
@@ -38,9 +39,14 @@ export default function MeetingEditScreen() {
                 variant="danger"
                 size="sm"
                 disabled={remove.isPending}
-                onClick={() => {
-                  if (window.confirm(`Delete "${m.title}"? Attendees will be notified.`)) remove.mutate(undefined);
-                }}
+                onClick={() =>
+                  confirmAction({
+                    title: "Cancel this meeting?",
+                    message: `Everybody invited to “${m.title}” is told it is off.`,
+                    confirmLabel: "Cancel the meeting",
+                    onConfirm: () => remove.mutate(undefined),
+                  })
+                }
               >
                 Delete meeting
               </AP_Button>

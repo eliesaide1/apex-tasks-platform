@@ -1,3 +1,37 @@
+import SharedService from "./SharedService";
+
+/**
+ * Ask before something destructive, in the portal's own dialog.
+ *
+ * The browser's confirm() is a different box in every browser, cannot say which thing is
+ * the dangerous one, and on a phone looks like the page has been taken over by something
+ * else. The app already has a dialog that knows about a cancel button, Escape and focus —
+ * this is the one line that lets every "are you sure?" use it.
+ *
+ * Cancel comes first so it is what the keyboard lands on: the safe answer should be the
+ * easy one when somebody is clicking quickly.
+ */
+export function confirmAction({
+  title,
+  message,
+  confirmLabel = "Delete",
+  onConfirm,
+}: {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+}) {
+  SharedService.showAlert(
+    message,
+    [
+      { title: "Cancel", variant: "secondary" },
+      { title: confirmLabel, variant: "danger", press: onConfirm },
+    ],
+    title,
+  );
+}
+
 // Small helpers shared by screens.
 
 /** Collect a <form>'s fields into a plain object (checkboxes -> boolean, multi-selects / repeated names -> arrays). */

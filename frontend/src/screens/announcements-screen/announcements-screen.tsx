@@ -14,6 +14,7 @@ import { AP_CardHeader } from "@/components/AP_CardHeader";
 import { AP_EmptyState } from "@/components/AP_EmptyState";
 import { AP_PageHeader } from "@/components/AP_PageHeader";
 import { AP_QueryState } from "@/components/AP_QueryState";
+import { confirmAction } from "@/Shared/SharedFunctions";
 
 
 const invalidate = [["announcements"], ["dashboard"]];
@@ -64,7 +65,13 @@ export default function AnnouncementsScreen() {
                         title="Delete"
                         aria-label="Delete"
                         className="text-red-600 hover:bg-red-50"
-                        onClick={() => confirm(`Delete "${a.title}"?`) && remove.mutate(a.id)}
+                        onClick={() =>
+                          confirmAction({
+                            title: "Delete this announcement?",
+                            message: `“${a.title}” will be removed for everyone.`,
+                            onConfirm: () => remove.mutate(a.id),
+                          })
+                        }
                       >
                         <Trash2 className="size-4" />
                       </AP_Button>

@@ -17,7 +17,7 @@ import {
   type BugType,
 } from "@/Shared/constants";
 import { formatShortDate } from "@/Shared/format";
-import { formValues } from "@/Shared/SharedFunctions";
+import { formValues, confirmAction } from "@/Shared/SharedFunctions";
 import type { Bug } from "@/Shared/Types";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { useLookups } from "@/hooks/useLookups";
@@ -227,7 +227,7 @@ function Row({ b, number }: { b: Bug; number: number }) {
               </span>
               <button
                 type="button"
-                onClick={() => confirm(`Delete bug ${b.number}?`) && del.mutate(undefined)}
+                onClick={() => confirmAction({ title: `Delete bug ${b.number}?`, message: "What was reported and what was done about it go with it.", onConfirm: () => del.mutate(undefined) })}
                 className="ml-auto rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                 aria-label={`Delete bug ${b.number}`}
               >

@@ -1,1 +1,0 @@
-import{j as t}from"./index-BXWfm4c3.js";import{A as e}from"./AP_Badge-Dx6L3Cad.js";import{l as s}from"./constants-Bc5i10nL.js";const a={LOW:"slate",MEDIUM:"blue",HIGH:"amber",URGENT:"red"};function p({priority:r}){const o=r;return t.jsx(e,{tone:a[o]??"slate",children:s[o]??r})}export{p as A};

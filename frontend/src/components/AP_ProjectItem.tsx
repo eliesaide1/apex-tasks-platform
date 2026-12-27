@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { Pencil, Trash } from "lucide-react";
 import { DeleteProject, UpdateProject } from "@/Shared/SharedService";
-import { formValues } from "@/Shared/SharedFunctions";
+import { formValues, confirmAction } from "@/Shared/SharedFunctions";
 import type { ProjectRow } from "@/Shared/Types";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { PROJECT_KEYS } from "@/hooks/useTasks";
@@ -43,7 +43,7 @@ export function AP_ProjectItem({ p, departments }: { p: ProjectRow; departments:
         {p.totalRequests === 0 && (
           <button
             type="button"
-            onClick={() => confirm(`Delete project ${p.code}?`) && del.mutate(undefined)}
+            onClick={() => confirmAction({ title: `Delete ${p.code}?`, message: `${p.name} has no requests, so nothing is lost with it.`, onConfirm: () => del.mutate(undefined) })}
             className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
             aria-label="Delete project"
           >

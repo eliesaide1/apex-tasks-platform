@@ -9,6 +9,7 @@ import { AP_Button } from "./AP_Button";
 import { AP_Card } from "./AP_Card";
 import { AP_CardHeader } from "./AP_CardHeader";
 import { AP_TempPassword } from "./AP_TempPassword";
+import { confirmAction } from "@/Shared/SharedFunctions";
 
 /** Reset password and activate / deactivate an account (admins). */
 export function AP_AccountSecurity({ user }: { user: AccountUser }) {
@@ -42,9 +43,14 @@ export function AP_AccountSecurity({ user }: { user: AccountUser }) {
                 type="button"
                 variant="secondary"
                 disabled={resetPw.isPending}
-                onClick={() => {
-                  if (confirm(`Reset ${user.name}'s password? Their current password stops working.`)) resetPw.mutate(undefined);
-                }}
+                onClick={() =>
+                  confirmAction({
+                    title: `Reset ${user.name}'s password?`,
+                    message: "Their current password stops working straight away. You will be shown a temporary one to give them, once.",
+                    confirmLabel: "Reset it",
+                    onConfirm: () => resetPw.mutate(undefined),
+                  })
+                }
               >
                 <KeyRound className="size-4" /> Reset password
               </AP_Button>
@@ -65,9 +71,14 @@ export function AP_AccountSecurity({ user }: { user: AccountUser }) {
                 variant="danger"
                 disabled={toggle.isPending || isSelf}
                 title={isSelf ? "You cannot deactivate yourself" : undefined}
-                onClick={() => {
-                  if (confirm(`Deactivate ${user.name}? They will not be able to sign in.`)) toggle.mutate(false);
-                }}
+                onClick={() =>
+                  confirmAction({
+                    title: `Deactivate ${user.name}?`,
+                    message: "They will not be able to sign in. Everything they have done stays, and you can reactivate them at any time.",
+                    confirmLabel: "Deactivate",
+                    onConfirm: () => toggle.mutate(false),
+                  })
+                }
               >
                 <UserX className="size-4" /> Deactivate
               </AP_Button>

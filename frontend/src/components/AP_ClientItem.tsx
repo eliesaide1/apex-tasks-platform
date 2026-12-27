@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { Pencil, Trash } from "lucide-react";
 import { DeleteClient, UpdateClient } from "@/Shared/SharedService";
-import { formValues } from "@/Shared/SharedFunctions";
+import { formValues, confirmAction } from "@/Shared/SharedFunctions";
 import type { ClientRow } from "@/Shared/Types";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { CLIENT_KEYS } from "@/hooks/useClients";
@@ -43,7 +43,7 @@ export function AP_ClientItem({ c }: { c: ClientRow }) {
         {c.totalRequests === 0 && (
           <button
             type="button"
-            onClick={() => confirm(`Remove ${c.name}?`) && del.mutate(undefined)}
+            onClick={() => confirmAction({ title: `Remove ${c.name}?`, message: "They have no requests, so nothing is lost with them.", confirmLabel: "Remove", onConfirm: () => del.mutate(undefined) })}
             className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
             aria-label={`Remove ${c.name}`}
           >

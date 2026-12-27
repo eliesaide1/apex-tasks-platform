@@ -4,7 +4,7 @@ import { ArrowLeft, MessageSquare, Pencil, Plus, Trash } from "lucide-react";
 import { REQUEST_TYPE_LABELS, type RequestType } from "@/Shared/constants";
 import { formatAge, formatShortDate } from "@/Shared/format";
 import { AddComment, AddTask, DeleteRequest, UpdateRequest, UploadAttachment } from "@/Shared/SharedService";
-import { formValues, hours } from "@/Shared/SharedFunctions";
+import { formValues, hours, confirmAction } from "@/Shared/SharedFunctions";
 import type { RequestActivity, RequestDetail } from "@/Shared/Types";
 import { TASK_KEYS, useProjectTeam, useRequest } from "@/hooks/useTasks";
 import { useApiMutation } from "@/hooks/useApiMutation";
@@ -138,7 +138,13 @@ function RequestView({ r, activity }: { r: RequestDetail; activity: RequestActiv
           {r.canEdit && (
             <button
               type="button"
-              onClick={() => confirm(`Delete request #${r.number} and all its tasks?`) && del.mutate(undefined)}
+              onClick={() =>
+                confirmAction({
+                  title: `Delete request #${r.number}?`,
+                  message: "Its tasks, correspondence, bugs and attachments go with it.",
+                  onConfirm: () => del.mutate(undefined),
+                })
+              }
               disabled={del.isPending}
               className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
               aria-label="Delete request"

@@ -11,6 +11,7 @@ import { AP_Avatar } from "./AP_Avatar";
 import { AP_Badge } from "./AP_Badge";
 import { AP_Card } from "./AP_Card";
 import { AP_DeptCode } from "./AP_DeptCode";
+import { confirmAction } from "@/Shared/SharedFunctions";
 
 const roleTone = { ADMIN: "purple", MANAGER: "blue", MEMBER: "slate", CLIENT: "amber" } as const;
 
@@ -34,8 +35,12 @@ function DeleteButton({ user }: { user: AdminUser }) {
       type="button"
       disabled={remove.isPending}
       onClick={() =>
-        confirm(`Delete ${user.name} from the platform for good?\n\nTheir comments and the activity log stay. If you only want to end their access, use Manage → Deactivate instead.`) &&
-        remove.mutate(undefined)
+        confirmAction({
+          title: `Delete ${user.name}?`,
+          message:
+            "This removes the account from the platform for good. Their comments and the activity log stay.\n\nIf you only want to end their access, use Manage → Deactivate instead.",
+          onConfirm: () => remove.mutate(undefined),
+        })
       }
       className="rounded p-1 text-red-600 hover:bg-red-50 disabled:opacity-50"
       aria-label={`Delete ${user.name}`}

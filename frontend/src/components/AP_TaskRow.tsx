@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, CircleCheck, Clock, Pencil, Trash, X } from "lucide-react";
 import { cn, formatShortDate } from "@/Shared/format";
 import { ApproveTask, DeleteTask, RejectTask, UpdateTask } from "@/Shared/SharedService";
-import { formValues, hours } from "@/Shared/SharedFunctions";
+import { formValues, hours, confirmAction } from "@/Shared/SharedFunctions";
 import type { TaskItem, TeamPerson } from "@/Shared/Types";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -143,7 +143,7 @@ export function AP_TaskRow({
               <div className="mt-2 flex justify-end">
                 <button
                   type="button"
-                  onClick={() => confirm(`Delete task "${t.title}"?`) && del.mutate(undefined)}
+                  onClick={() => confirmAction({ title: "Delete this task?", message: `“${t.title}” and anything attached to it will be removed.`, onConfirm: () => del.mutate(undefined) })}
                   className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline"
                 >
                   <Trash className="size-3" /> Delete task
