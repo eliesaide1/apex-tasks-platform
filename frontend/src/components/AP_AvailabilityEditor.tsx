@@ -5,6 +5,7 @@ import { scheduleKey } from "@/hooks/useSchedule";
 import { SaveAvailability } from "@/Shared/SharedService";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { AP_Button } from "@/components/AP_Button";
+import { AP_Checkbox } from "@/components/AP_Checkbox";
 import { AP_Input } from "@/components/AP_Input";
 import { AP_Select } from "@/components/AP_Select";
 
@@ -57,14 +58,43 @@ export function AP_AvailabilityEditor({
 }) {
   const [rows, setRows] = useState<Row[]>(() => pairUp(initial).map((r) => ({ ...r, key: nextKey++ })));
   const [dirty, setDirty] = useState(false);
+  /**
+   * One pattern for the whole week.
+   *
+   * Most people's week is the same seven times over, and typing it seven times is both
+   * tedious and the reason a schedule ends up with Thursday quietly different from the
+   * rest. While this is on, whatever is set on one day is what every day says — and
+   * turning it off leaves the days exactly as they are, to be edited apart.
+   */
+  const [sameEveryDay, setSameEveryDay] = useState(false);
   const [saved, setSaved] = useState(false);
   const save = useApiMutation((windows: Omit<Row, "key">[]) => SaveAvailability(userId, windows), {
     invalidate: [scheduleKey],
     onSuccess: () => setSaved(true),
   });
 
-  const update = (next: Row[]) => {
-    setRows(next);
+  /** Copy one day's rows onto every day of the week, keeping each day's own keys. */
+  const spread = (next: Row[], from: number) => {
+    const pattern = next.filter((r) => r.dayOfWeek === from);
+    return WEEK_ORDER.flatMap((day) =>
+      day === from ? pattern : pattern.map((r) => ({ ...r, key: nextKey++, dayOfWeek: day })),
+    );
+  };
+
+  const update = (next: Row[], touched?: number) => {
+    setRows(sameEveryDay && touched !== undefined ? spread(next, touched) : next);
+    setDirty(true);
+    setSaved(false);
+  };
+
+  const applyToWholeWeek = (on: boolean) => {
+    setSameEveryDay(on);
+    if (!on) return;
+    // The first day that has anything on it is the one the rest copy — Monday in the
+    // common case, since that is where people start filling it in.
+    const source = WEEK_ORDER.find((d) => rows.some((r) => r.dayOfWeek === d));
+    if (source === undefined) return;
+    setRows(spread(rows, source));
     setDirty(true);
     setSaved(false);
   };
@@ -79,11 +109,11 @@ export function AP_AvailabilityEditor({
 
   const setMode = (day: number, mode: DayMode) => {
     const others = rows.filter((r) => r.dayOfWeek !== day);
-    if (mode === "none") return update(others);
+    if (mode === "none") return update(sameEveryDay ? [] : others, day);
     if (mode === "OFF" || mode === "UNSPECIFIED") {
-      return update([...others, { key: nextKey++, dayOfWeek: day, kind: mode, start: "00:00", end: "00:00", note: "" }]);
+      return update([...others, { key: nextKey++, dayOfWeek: day, kind: mode, start: "00:00", end: "00:00", note: "" }], day);
     }
-    update([...others, { key: nextKey++, dayOfWeek: day, kind: "AVAILABLE", start: "18:00", end: "20:00", note: "" }]);
+    update([...others, { key: nextKey++, dayOfWeek: day, kind: "AVAILABLE", start: "18:00", end: "20:00", note: "" }], day);
   };
 
   function onSubmit(e: FormEvent) {
@@ -103,6 +133,19 @@ export function AP_AvailabilityEditor({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
+      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+        <AP_Checkbox
+          label="Same hours every day (Monday to Sunday)"
+          checked={sameEveryDay}
+          onChange={(e) => applyToWholeWeek(e.target.checked)}
+        />
+        <p className="mt-1 ml-6 text-xs text-slate-500">
+          {sameEveryDay
+            ? "Every day follows whatever you set below. Untick to give a day its own hours."
+            : "Fill in one day, tick this, and the rest of the week copies it."}
+        </p>
+      </div>
+
       <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
         {WEEK_ORDER.map((day) => {
           const mode = modeOf(day);
@@ -132,7 +175,7 @@ export function AP_AvailabilityEditor({
                         type="time"
                         value={w.start}
                         step={300}
-                        onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, start: e.target.value } : r)))}
+                        onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, start: e.target.value } : r)), day)}
                         className="w-28 py-1.5"
                         aria-label="Start"
                       />
@@ -144,13 +187,13 @@ export function AP_AvailabilityEditor({
                         value={w.end}
                         step={300}
                         title="Pick an end time. 00:00 means midnight at the end of the day."
-                        onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, end: e.target.value } : r)))}
+                        onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, end: e.target.value } : r)), day)}
                         className="w-28 py-1.5"
                         aria-label="End"
                       />
                       <AP_Select
                         value={w.kind}
-                        onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, kind: e.target.value } : r)))}
+                        onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, kind: e.target.value } : r)), day)}
                         className="w-auto py-1.5 text-xs"
                         aria-label="Type"
                       >
@@ -162,13 +205,13 @@ export function AP_AvailabilityEditor({
                         value={w.note}
                         placeholder="Note (optional)"
                         maxLength={200}
-                        onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, note: e.target.value } : r)))}
+                        onChange={(e) => update(rows.map((r) => (r.key === w.key ? { ...r, note: e.target.value } : r)), day)}
                         className="w-full py-1.5 sm:min-w-40 sm:flex-1"
                         aria-label="Note"
                       />
                       <button
                         type="button"
-                        onClick={() => update(rows.filter((r) => r.key !== w.key))}
+                        onClick={() => update(rows.filter((r) => r.key !== w.key), day)}
                         className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                         aria-label="Remove window"
                       >
@@ -179,7 +222,7 @@ export function AP_AvailabilityEditor({
                 {mode === "windows" && (
                   <button
                     type="button"
-                    onClick={() => update([...rows, { key: nextKey++, dayOfWeek: day, kind: "AVAILABLE", start: "", end: "", note: "" }])}
+                    onClick={() => update([...rows, { key: nextKey++, dayOfWeek: day, kind: "AVAILABLE", start: "", end: "", note: "" }], day)}
                     className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline"
                   >
                     <Plus className="size-3.5" /> Add window
@@ -190,7 +233,7 @@ export function AP_AvailabilityEditor({
                     value={windows[0]?.note ?? ""}
                     placeholder={mode === "OFF" ? "e.g. Day off" : "e.g. Usually afternoons, confirm by WhatsApp"}
                     maxLength={200}
-                    onChange={(e) => update(rows.map((r) => (r.key === windows[0]?.key ? { ...r, note: e.target.value } : r)))}
+                    onChange={(e) => update(rows.map((r) => (r.key === windows[0]?.key ? { ...r, note: e.target.value } : r)), day)}
                     className="max-w-md py-1.5"
                     aria-label="Note"
                   />

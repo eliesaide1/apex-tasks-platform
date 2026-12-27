@@ -47,12 +47,19 @@ const windowSchema = z
     const start = parseMinute(w.start);
     let end = parseMinute(w.end);
     // Both ends of a window are picked from a clock, and a clock cannot say 24:00 — it
-    // stops at 23:59. So an end of 00:00 on a window that starts later in the day is read
-    // as midnight at the end of it, which is the only thing it can honestly mean: a window
-    // that ends before it begins is not a window. "24:00" typed directly still works.
-    if (end === 0 && start !== null && start > 0) end = 24 * 60;
+    // stops at 23:59. So an end of 00:00 is read as midnight at the end of the day, which
+    // is the only thing it can honestly mean: a window that ends before it begins is not
+    // a window. "24:00" typed directly still works.
+    //
+    // That includes 00:00 to 00:00, which is a whole day. It was excluded by asking for a
+    // start after midnight, so the one window somebody is most likely to want — all of it
+    // — was the one that could not be saved.
+    if (end === 0 && start !== null) end = 24 * 60;
     if (start === null || end === null || end <= start) {
-      ctx.addIssue({ code: "custom", message: `${DAYS[w.dayOfWeek]}: each window needs a start and an end after it. Use 00:00 as an end for midnight.` });
+      ctx.addIssue({
+        code: "custom",
+        message: `${DAYS[w.dayOfWeek]}: each window needs a start and an end after it. An end of 00:00 means midnight, so 00:00 to 00:00 is the whole day.`,
+      });
       return z.NEVER;
     }
     return { dayOfWeek: w.dayOfWeek, kind: w.kind, startMinute: start, endMinute: end, note: w.note || null };
