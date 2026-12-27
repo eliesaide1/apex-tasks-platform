@@ -20,6 +20,12 @@ coreController.get("/dashboard", async (req, res) => {
 
 // ── Notifications ──
 
+// What is waiting behind the sidebar links, so a page is not opened to find out it was
+// empty. Polled alongside the unread count, which is already on a timer.
+coreController.get("/counters", async (req, res) => {
+  res.json(await DashboardService.counters(me(req)));
+});
+
 coreController.get("/notifications/unread-count", async (req, res) => {
   res.json({ count: await NotificationService.unreadCount(me(req)) });
 });

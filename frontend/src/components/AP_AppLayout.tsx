@@ -1,7 +1,7 @@
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
-import { GetUnreadCount } from "@/Shared/SharedService";
+import { GetCounters, GetUnreadCount } from "@/Shared/SharedService";
 import { CLIENT_NAV, NAV, inFunction, type NavAccess } from "@/Shared/Navigation";
 import { zoneLabel } from "@/Shared/time";
 import { allowed, useMe } from "@/hooks/useAuth";
@@ -30,6 +30,15 @@ export function AP_AppLayout() {
   // The department's name, resolved from the lookups the app already loads, so gating the
   // function-specific boards needs nothing extra from the session.
   const { departments } = useLookups({ enabled: !isClient });
+
+  // Counted on the same timer as the unread badge: both answer "is there anything for
+  // me?", and a number that only updates on a reload stops being worth reading.
+  const { data: counts } = useQuery({
+    queryKey: ["counters"],
+    queryFn: GetCounters,
+    refetchInterval: 60_000,
+    enabled: !user.mustChangePassword && !isClient,
+  });
   const myDepartment = departments.find((d) => d.id === user.department)?.name ?? null;
 
   const canSee = (access: NavAccess) => {
@@ -54,7 +63,10 @@ export function AP_AppLayout() {
     <div className="min-h-screen">
       {/* Going back returns to the same scroll position (e.g. the day you were looking at). */}
       <ScrollRestoration getKey={(location) => location.pathname + location.search} />
-      <AP_Sidebar sections={sections} />
+      <AP_Sidebar
+        sections={sections}
+        counts={{ "/tasks": counts?.tasks ?? 0, "/admin/approvals": counts?.delivered ?? 0 }}
+      />
       <div className="print-full lg:pl-64">
         <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-end gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
           <div className="mr-auto ml-10 flex min-w-0 items-center gap-3 lg:ml-0">

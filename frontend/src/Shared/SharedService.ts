@@ -396,6 +396,9 @@ export const UploadClientRequestFile = (number: number, file: File, onProgress?:
 export const ClientRequestFileUrl = (number: number, fileId: string) => apiUrl(`/client/requests/${number}/attachments/${fileId}`);
 
 // ── Delivered work waiting to be tested (admins) ──
+/** What is waiting behind the sidebar links. */
+export const GetCounters = () => get<{ tasks: number; delivered: number }>("/counters");
+
 export const GetApprovals = () => get<{ requests: TreeRequest[] }>("/delivered");
 export const SignOffRequest = (number: number) => post<Ok>(`/tasks/${number}/sign-off`, {});
 export const ReopenRequest = (number: number) => post<Ok>(`/tasks/${number}/reopen`, {});

@@ -67,7 +67,7 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function AP_Sidebar({ sections }: { sections: NavSection[] }) {
+export function AP_Sidebar({ sections, counts = {} }: { sections: NavSection[]; counts?: Record<string, number> }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
 
@@ -95,7 +95,14 @@ export function AP_Sidebar({ sections }: { sections: NavSection[] }) {
                     )}
                   >
                     <Icon className="size-4 shrink-0" />
-                    {item.label}
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {/* How much is behind the link. Nothing is drawn at zero: a badge
+                        reading 0 is a thing to read every time that never means anything. */}
+                    {!!counts[item.href] && (
+                      <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-white">
+                        {counts[item.href]! > 99 ? "99+" : counts[item.href]}
+                      </span>
+                    )}
                   </Link>
                 </li>
               );

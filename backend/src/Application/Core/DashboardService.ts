@@ -1,6 +1,6 @@
 // Dashboard data for the signed-in user.
-import { Activity, Announcement, Meeting, Task, User, type UserDoc, STAFF } from "../../Model";
-import { canSeeAllTasks } from "../Common/permissions";
+import { Activity, Announcement, Meeting, Request as RequestModel, Task, User, type UserDoc, STAFF } from "../../Model";
+import { canManageTasks, canSeeAllTasks } from "../Common/permissions";
 import { addDays, convertWeeklySlot, formatRange, utcToZoned, weekStartMonday } from "../Shared/time";
 import { DAYS } from "../Shared/constants";
 import { toActivityRow } from "./ActivityService";
@@ -118,4 +118,38 @@ async function teamOverview(now: Date) {
       blocked: mine.filter((t) => t.status === "BLOCKED").length,
     };
   });
+}
+
+
+/**
+ * The two numbers the sidebar shows, so somebody can see what is waiting without
+ * opening the page to find out it was nothing.
+ *
+ * Counted the way each page is scoped, or they would be lies that happen to be numbers:
+ * the task tree shows an admin everything and everybody else what they are connected to,
+ * and the delivered queue is admins only.
+ */
+export async function counters(user: UserDoc) {
+  const live = { status: { $nin: ["DONE", "CANCELLED"] }, "approval.status": "APPROVED" };
+
+  let tasks: number;
+  if (canSeeAllTasks(user)) {
+    tasks = await RequestModel.countDocuments(live);
+  } else {
+    // Theirs is anything they own, raised, or hold a task on — the same three
+    // connections that let them open a request at all.
+    const holding = await Task.find({ assignee: user._id }).distinct("request");
+    tasks = await RequestModel.countDocuments({
+      ...live,
+      $or: [{ owner: user._id }, { createdBy: user._id }, { _id: { $in: holding } }],
+    });
+  }
+
+  const delivered = canManageTasks(user)
+    ? (await RequestModel.find({ status: "DONE" }).select("signOff").lean()).filter(
+        (r: { signOff?: { status?: string } }) => r.signOff?.status === "PENDING",
+      ).length
+    : 0;
+
+  return { tasks, delivered };
 }
