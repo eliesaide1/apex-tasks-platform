@@ -66,7 +66,7 @@ export async function loadOrgPeople(filter: { department?: string } = {}): Promi
   });
 }
 
-export const departmentList = () => Department.find().sort({ order: 1, name: 1 }).select("name color parent lead description").populate("lead", "name title").lean();
+export const departmentList = () => Department.find().sort({ order: 1, name: 1 }).select("name color parent lead description findingLabel").populate("lead", "name title").lean();
 export const deptJson = (d: {
   _id: unknown;
   name: string;

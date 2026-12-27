@@ -192,6 +192,8 @@ export type Bug = {
   solvedAt: string | null;
   closedAt: string | null;
   attachments: { id: string; filename: string; size: number }[];
+  /** The task it is about, when it is about one. */
+  task?: string | null;
 };
 
 export type RequestComment = {
@@ -217,6 +219,8 @@ export type RequestSummary = {
   createdAt: string;
   project: ProjectLite;
   client: ClientLite | null;
+  /** What this team calls a review finding: BUG for engineering, CORRECTION elsewhere. */
+  findingLabel?: "BUG" | "CORRECTION";
   owner: UserLite | null;
   approval: RequestApproval;
   phases: RequestPhases;
@@ -441,6 +445,8 @@ export type Team = {
   lead: string | null;
   /** The team this one sits under on the chart. Null is top level. */
   parent?: string | null;
+  /** What this team calls a review finding: BUG or CORRECTION. */
+  findingLabel?: string;
 };
 
 export type TeamsResponse = {

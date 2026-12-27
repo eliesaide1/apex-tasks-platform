@@ -29,7 +29,7 @@ export default function TeamFormScreen() {
       <div className="max-w-2xl">
         <AP_PageHeader title="New team" />
         <AP_QueryState isLoading={list.isLoading} error={list.error}>
-          <AP_TeamForm values={{ name: "", description: "", color: "#087c73", lead: "", parent: "", order: list.data?.teams.length ?? 0 }} />
+          <AP_TeamForm values={{ name: "", description: "", color: "#087c73", lead: "", parent: "", findingLabel: "BUG", order: list.data?.teams.length ?? 0 }} />
         </AP_QueryState>
       </div>
     );
@@ -44,7 +44,7 @@ export default function TeamFormScreen() {
           <>
             <AP_TeamForm
               team={team}
-              values={{ name: team.name, description: team.description ?? "", color: team.color, lead: team.lead ?? "", parent: team.parent ?? "", order: team.order }}
+              values={{ name: team.name, description: team.description ?? "", color: team.color, lead: team.lead ?? "", parent: team.parent ?? "", findingLabel: team.findingLabel ?? "BUG", order: team.order }}
             />
             <AP_DeleteTeam team={team} counts={existing.data.counts} />
           </>

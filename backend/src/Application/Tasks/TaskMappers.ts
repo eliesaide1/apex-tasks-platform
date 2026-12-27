@@ -226,6 +226,11 @@ export function serializeRequest(r: Lean, viewer?: Viewer) {
     createdAt: r.createdAt,
     project: projectLite(r.project),
     client: clientLite(r.client),
+    /**
+     * What the team doing this work calls a review finding — a bug, or a correction.
+     * Carried on the request so the screen asks nothing extra to use the right word.
+     */
+    findingLabel: (((r.project as Lean)?.department as Lean)?.findingLabel as string) ?? "BUG",
     // Delivered and waiting to be tested, or signed off. Shown so a request can say which
     // of those it is rather than the approval page being the only place it is visible.
     signOff: ((r.signOff as Lean)?.status as string) ?? "NONE",

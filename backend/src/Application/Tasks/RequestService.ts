@@ -382,7 +382,7 @@ export async function getRequest(user: UserDoc, numberParam: string) {
   const { full } = await requestAccess(user, found);
   const [r, allTasks, comments, allActivity] = await Promise.all([
     Request.findById(found._id)
-      .populate("project", "code name color")
+      .populate({ path: "project", select: "code name color department", populate: { path: "department", select: "name findingLabel" } })
       .populate("client", "name color")
       .populate("owner", USER_FIELDS)
       .populate("createdBy", "name")
@@ -787,7 +787,10 @@ export async function reopenForFix(
   } as never;
   request.status = "IN_PROGRESS";
   request.closedAt = undefined;
+  // Back into Delivery, not back to the start: the work was accepted and planned, and
+  // what is wrong with it is a thing to fix, not a thing to re-agree.
   request.phases.development.status = "PENDING";
+  request.phases.development.activated = true;
   await request.save();
   const link = `/tasks/${request.number}`;
   await logActivity({

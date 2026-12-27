@@ -7,7 +7,7 @@
 // developer fills in what they changed, and making either wait for an admin is how the
 // register stops being written in.
 import { z } from "zod";
-import { Bug, Request, User, type UserDoc } from "../../Model";
+import { Bug, Request, Task, User, type UserDoc } from "../../Model";
 import { badRequest, notFound } from "../Common/errors";
 import { parse, zRef, zText } from "../Common/validation";
 import { logActivity, notify } from "../Common/activity";
@@ -29,6 +29,8 @@ const bugInput = z.object({
   devDetails: zText(5000),
   retestDetails: zText(5000),
   devUser: zRef,
+  /** The task this is about, when it is about one of them. */
+  task: zRef,
 });
 
 const toPerson = (u: unknown) => {
@@ -49,6 +51,7 @@ function serialize(b: Record<string, unknown>) {
     bugPath: (b.bugPath as string) ?? null,
     programPath: (b.programPath as string) ?? null,
     testDetails: (b.testDetails as string) ?? "",
+    task: b.task ? String(b.task) : null,
     devDetails: (b.devDetails as string) ?? null,
     retestDetails: (b.retestDetails as string) ?? null,
     devUser: toPerson(b.devUser),
@@ -99,6 +102,23 @@ export async function createBug(user: UserDoc, numberParam: string, input: unkno
   // Numbered within the request. Read-then-write races would need a counter per request;
   // two bugs filed in the same instant is not a thing that happens to a team of eight,
   // and the unique index catches it if it ever does.
+  /**
+   * A finding about a task puts that task back on somebody's list.
+   *
+   * Delivery marks everything done; if what was delivered is wrong, the task that carried
+   * it is not done. Leaving it finished means a reopened request whose work all still
+   * reads as complete, which nobody picks up.
+   */
+  if (body.task) {
+    const task = await Task.findOne({ _id: body.task, request: request._id });
+    if (!task) throw badRequest("That task is not on this request.");
+    if (task.status === "DONE") {
+      task.status = "TODO";
+      task.completedAt = undefined;
+      await task.save();
+    }
+  }
+
   const last = await Bug.findOne({ request: request._id }).sort({ number: -1 }).select("number").lean();
   const bug = await Bug.create({
     ...body,

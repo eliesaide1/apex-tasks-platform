@@ -18,6 +18,15 @@ const departmentSchema = new Schema(
      * untrue about how the place is arranged. Null means top level.
      */
     parent: { type: ObjectId, ref: "Department", default: null },
+    /**
+     * What this team calls the things found when reviewing delivered work.
+     *
+     * Engineering finds bugs. A proposal or a campaign does not have bugs — it has
+     * corrections — and calling them bugs in front of the marketing team is the kind of
+     * borrowed vocabulary that makes a tool feel like it was built for somebody else. The
+     * record is identical either way; only the word changes.
+     */
+    findingLabel: { type: String, enum: ["BUG", "CORRECTION"], default: "BUG" },
   },
   baseOptions(),
 );

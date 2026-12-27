@@ -80,6 +80,7 @@ const teamSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a colour"),
   lead: zRef,
   parent: zRef,
+  findingLabel: z.enum(["BUG", "CORRECTION"]).default("BUG"),
   order: z.coerce.number().int().min(0).max(999),
 });
 

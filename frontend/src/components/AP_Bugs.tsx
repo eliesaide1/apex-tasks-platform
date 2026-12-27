@@ -61,7 +61,23 @@ const key = (number: number) => ["bugs", number] as const;
  * bug is the person testing, and a register only an admin can write in is a register
  * nobody writes in.
  */
-export function AP_Bugs({ number }: { number: number }) {
+/** What this team calls them, in the two forms the screen needs. */
+const words = (label: "BUG" | "CORRECTION") =>
+  label === "CORRECTION"
+    ? { one: "correction", many: "Corrections", add: "Add a correction", none: "Nothing has been raised against this request." }
+    : { one: "bug", many: "Bugs", add: "Report a bug", none: "Nothing has been reported against this request." };
+
+export function AP_Bugs({
+  number,
+  label = "BUG",
+  tasks = [],
+}: {
+  number: number;
+  label?: "BUG" | "CORRECTION";
+  /** The request's tasks, so a finding can say which one it is about. */
+  tasks?: { id: string; title: string }[];
+}) {
+  const word = words(label);
   const [filters, setFilters] = useState<{ status: string; q: string }>({ status: "", q: "" });
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<File[]>([]);
@@ -96,8 +112,8 @@ export function AP_Bugs({ number }: { number: number }) {
   return (
     <AP_Card className="mb-4">
       <AP_CardHeader
-        title={`Bugs${bugs.length ? ` (${bugs.length})` : ""}`}
-        description={open > 0 ? `${open} still open.` : bugs.length ? "All of them are closed." : "Nothing has been reported against this request."}
+        title={`${word.many}${bugs.length ? ` (${bugs.length})` : ""}`}
+        description={open > 0 ? `${open} still open.` : bugs.length ? "All of them are closed." : word.none}
       />
 
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3">
@@ -125,19 +141,19 @@ export function AP_Bugs({ number }: { number: number }) {
           ))}
         </AP_Select>
         <AP_Button type="button" size="sm" variant="secondary" className="ml-auto" onClick={() => setAdding((v) => !v)}>
-          <Plus className="size-3.5" /> Report a bug
+          <Plus className="size-3.5" /> {word.add}
         </AP_Button>
       </div>
 
       {adding && (
         <form onSubmit={onCreate} className="border-b border-slate-100 bg-slate-50/60 px-5 py-4">
-          <Fields />
+          <Fields tasks={tasks} label={label} />
           <div className="mt-3">
             <AP_FilePicker files={picked} onChange={setPicked} label="Attach a screenshot" />
           </div>
           <div className="mt-3 flex gap-2">
             <AP_Button type="submit" size="sm" disabled={create.isPending || uploading}>
-              {uploading ? "Attaching…" : create.isPending ? "Saving…" : "Report it"}
+              {uploading ? "Attaching…" : create.isPending ? "Saving…" : label === "CORRECTION" ? "Add it" : "Report it"}
             </AP_Button>
             <AP_Button type="button" size="sm" variant="secondary" onClick={() => setAdding(false)}>
               Cancel
@@ -150,12 +166,12 @@ export function AP_Bugs({ number }: { number: number }) {
         <p className="px-5 py-4 text-sm text-slate-400">Loading…</p>
       ) : bugs.length === 0 ? (
         <p className="px-5 py-4 text-sm text-slate-500">
-          {filters.q || filters.status ? "No bug matches that." : "Nothing reported yet."}
+          {filters.q || filters.status ? `No ${word.one} matches that.` : "Nothing raised yet."}
         </p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {bugs.map((b) => (
-            <Row key={b.id} b={b} number={number} />
+            <Row key={b.id} b={b} number={number} label={label} tasks={tasks} />
           ))}
         </ul>
       )}
@@ -164,7 +180,18 @@ export function AP_Bugs({ number }: { number: number }) {
 }
 
 /** One bug: a line that says enough to triage, opening to the whole record. */
-function Row({ b, number }: { b: Bug; number: number }) {
+function Row({
+  b,
+  number,
+  label,
+  tasks,
+}: {
+  b: Bug;
+  number: number;
+  label: "BUG" | "CORRECTION";
+  tasks: { id: string; title: string }[];
+}) {
+  const word = words(label);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -209,7 +236,7 @@ function Row({ b, number }: { b: Bug; number: number }) {
               update.mutate(formValues(e.currentTarget));
             }}
           >
-            <Fields bug={b} />
+            <Fields bug={b} tasks={tasks} label={label} />
             <div className="mt-3">
               <AP_MessageFiles files={b.attachments} urlFor={(fileId) => BugFileUrl(b.id, fileId)} />
             </div>
@@ -227,9 +254,15 @@ function Row({ b, number }: { b: Bug; number: number }) {
               </span>
               <button
                 type="button"
-                onClick={() => confirmAction({ title: `Delete bug ${b.number}?`, message: "What was reported and what was done about it go with it.", onConfirm: () => del.mutate(undefined) })}
+                onClick={() =>
+                  confirmAction({
+                    title: `Delete ${word.one} ${b.number}?`,
+                    message: "What was raised and what was done about it go with it.",
+                    onConfirm: () => del.mutate(undefined),
+                  })
+                }
                 className="ml-auto rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                aria-label={`Delete bug ${b.number}`}
+                aria-label={`Delete ${word.one} ${b.number}`}
               >
                 <Trash className="size-4" />
               </button>
@@ -241,12 +274,26 @@ function Row({ b, number }: { b: Bug; number: number }) {
   );
 }
 
-/** The record itself. The same fields whether it is being reported or answered. */
-function Fields({ bug }: { bug?: Bug }) {
+/** The record itself. The same fields whether it is being raised or answered. */
+function Fields({ bug, tasks, label }: { bug?: Bug; tasks: { id: string; title: string }[]; label: "BUG" | "CORRECTION" }) {
   const { users } = useLookups();
   return (
     <div className="grid gap-3 sm:grid-cols-6">
-      <AP_Field label="What was done, and what happened" className="sm:col-span-6">
+      {/* Naming a task puts it back on somebody's list: delivery marked everything done,
+          and what was delivered wrong is not. */}
+      {tasks.length > 0 && (
+        <AP_Field label="Which task is this about?" hint="Naming one sends it back to To do." className="sm:col-span-6">
+          <AP_Select name="task" defaultValue={bug?.task ?? ""}>
+            <option value="">— The request as a whole</option>
+            {tasks.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+              </option>
+            ))}
+          </AP_Select>
+        </AP_Field>
+      )}
+      <AP_Field label={label === "CORRECTION" ? "What is wrong, and what it should be" : "What was done, and what happened"} className="sm:col-span-6">
         <AP_Textarea name="testDetails" rows={3} required maxLength={5000} defaultValue={bug?.testDetails ?? ""} placeholder="The steps, and what the product did instead." />
       </AP_Field>
 

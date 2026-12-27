@@ -16,7 +16,7 @@ import { AP_Textarea } from "./AP_Textarea";
 
 const SWATCHES = ["#087c73", "#00b3a4", "#0b1e2c", "#7c3aed", "#0891b2", "#f5bd1f", "#059669", "#dc2626", "#475569"];
 
-export type TeamFormValues = { name: string; description: string; color: string; lead: string; parent: string; order: number };
+export type TeamFormValues = { name: string; description: string; color: string; lead: string; parent: string; findingLabel: string; order: number };
 
 /** Create or edit a team: name, description, lead, order and colour. */
 export function AP_TeamForm({ team, values }: { team?: Team; values: TeamFormValues }) {
@@ -62,6 +62,14 @@ export function AP_TeamForm({ team, values }: { team?: Team; values: TeamFormVal
                     {t.name}
                   </option>
                 ))}
+            </AP_Select>
+          </AP_Field>
+          {/* Engineering finds bugs; a proposal or a campaign has corrections. The record
+              is the same either way — only the word this team reads changes. */}
+          <AP_Field label="Review findings are called" hint="What this team calls the things found when checking delivered work.">
+            <AP_Select name="findingLabel" defaultValue={values.findingLabel}>
+              <option value="BUG">Bugs</option>
+              <option value="CORRECTION">Corrections</option>
             </AP_Select>
           </AP_Field>
           <AP_Field label="Team lead" hint="The lead joins the team — unless they are an admin standing in, who stays where they are.">

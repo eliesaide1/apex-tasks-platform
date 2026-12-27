@@ -234,8 +234,9 @@ function RequestView({ r, activity }: { r: RequestDetail; activity: RequestActiv
               thing somebody picking this up needs, and it was buried in the comments. */}
           {r.client && <AP_Correspondence number={r.number} client={r.client.name} messages={r.comments} />}
 
-          {/* What the thing actually did, beside what was asked for. */}
-          <AP_Bugs number={r.number} />
+          {/* What the thing actually did, beside what was asked for. The team doing the
+              work decides whether those are bugs or corrections. */}
+          <AP_Bugs number={r.number} label={r.findingLabel ?? "BUG"} tasks={r.tasks.map((t) => ({ id: t.id, title: t.title }))} />
 
           <AP_Card>
             <AP_CardHeader title={`Comments (${r.comments.filter((c) => c.kind === "NOTE").length})`} description="Internal discussion. The client never sees these." />

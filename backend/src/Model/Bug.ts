@@ -13,6 +13,14 @@ const { ObjectId } = Schema.Types;
 const bugSchema = new Schema(
   {
     request: { type: ObjectId, ref: "Request", required: true, index: true },
+    /**
+     * The task this is about, when it is about one.
+     *
+     * Delivery marks every task done. If what was delivered is wrong, the task that
+     * carried it is not done — so naming it here puts it back on somebody's list instead
+     * of leaving a reopened request whose work all still reads as finished.
+     */
+    task: { type: ObjectId, ref: "Task", default: null },
     number: { type: Number, required: true },
     type: { type: String, enum: BUG_TYPES, default: "ERROR" },
     severity: { type: String, enum: BUG_SEVERITIES, default: "MEDIUM" },
