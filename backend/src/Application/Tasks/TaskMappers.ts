@@ -226,6 +226,9 @@ export function serializeRequest(r: Lean, viewer?: Viewer) {
     createdAt: r.createdAt,
     project: projectLite(r.project),
     client: clientLite(r.client),
+    // Delivered and waiting to be tested, or signed off. Shown so a request can say which
+    // of those it is rather than the approval page being the only place it is visible.
+    signOff: ((r.signOff as Lean)?.status as string) ?? "NONE",
     owner: userLite(r.owner),
     createdBy: userLite(r.createdBy),
     approval: serializeApproval(r, viewer),
