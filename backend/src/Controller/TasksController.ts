@@ -83,7 +83,9 @@ tasksController.post("/tasks/:number/reply-client", async (req, res) => {
 
 // Delivered work waiting to be tested. Admins only — it is the gate before something
 // counts as finished.
-tasksController.get("/approvals", requireAdmin, async (req, res) => {
+// Named for what it holds rather than for "approval", which this app already uses for
+// the gate in front of a new request. Two different questions, two different queues.
+tasksController.get("/delivered", requireAdmin, async (req, res) => {
   res.json(await RequestService.listAwaitingSignOff(me(req)));
 });
 

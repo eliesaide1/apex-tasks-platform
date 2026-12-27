@@ -688,15 +688,12 @@ export async function addComment(
  */
 export async function listAwaitingSignOff(user: UserDoc) {
   /**
-   * Closed requests, narrowed in code to the ones still waiting.
+   * Closed requests, narrowed in code to the ones still waiting to be tested.
    *
-   * A dotted query on the nested state read as empty against the live data while the
-   * same documents plainly held it, so this asks for the small, bounded set — delivered
-   * work — and decides in JavaScript, where the condition is the one you can read.
+   * Asking for the bounded set and deciding here, rather than querying into the nested
+   * state: there are never many delivered requests awaiting sign-off, and the condition
+   * is then the one you can read in the file.
    */
-  const allDone = await Request.countDocuments({ status: "DONE" });
-  const anySignOff = await Request.countDocuments({ signOff: { $exists: true } });
-  const pendingDotted = await Request.countDocuments({ "signOff.status": "PENDING" });
   const requests = (
     await Request.find({ status: "DONE" })
       .sort({ closedAt: -1 })
@@ -724,7 +721,6 @@ export async function listAwaitingSignOff(user: UserDoc) {
     ]);
 
   return {
-    probe: { allDone, anySignOff, pendingDotted, matched: requests.length },
     requests: requests.map((r) => ({
       ...serializeRequest(r, user),
       tasks: (byRequest.get(String(r._id)) ?? []).map((t) => ({
