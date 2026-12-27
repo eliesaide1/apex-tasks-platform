@@ -13,6 +13,41 @@ type DayMode = "windows" | "OFF" | "UNSPECIFIED" | "none";
 
 let nextKey = 1;
 
+/**
+ * One row standing for both kinds of window at once.
+ *
+ * Most people's answer to "when do you work" and "when can you be reached" is the same
+ * sentence, and saying it twice is both tedious and a chance to let the two drift. It is
+ * only ever a row on this screen: what is stored is still two windows, because they are
+ * two different claims and every other screen reads them as such.
+ */
+const BOTH = "BOTH";
+
+/** Two windows that say the same thing about the same hours are one row saying "both". */
+function pairUp(list: { dayOfWeek: number; kind: string; start: string; end: string; note: string }[]) {
+  const out: typeof list = [];
+  const taken = new Set<number>();
+  list.forEach((w, i) => {
+    if (taken.has(i)) return;
+    if (w.kind === "WORK" || w.kind === "AVAILABLE") {
+      const other = w.kind === "WORK" ? "AVAILABLE" : "WORK";
+      const j = list.findIndex(
+        (x, n) => n !== i && !taken.has(n) && x.kind === other && x.dayOfWeek === w.dayOfWeek && x.start === w.start && x.end === w.end,
+      );
+      if (j !== -1) {
+        taken.add(i);
+        taken.add(j);
+        // The note of whichever carries one, so writing it on either survives the pairing.
+        out.push({ ...w, kind: BOTH, note: w.note || list[j]!.note });
+        return;
+      }
+    }
+    taken.add(i);
+    out.push(w);
+  });
+  return out;
+}
+
 export function AP_AvailabilityEditor({
   userId,
   initial,
@@ -20,7 +55,7 @@ export function AP_AvailabilityEditor({
   userId: string;
   initial: { dayOfWeek: number; kind: string; start: string; end: string; note: string }[];
 }) {
-  const [rows, setRows] = useState<Row[]>(() => initial.map((r) => ({ ...r, key: nextKey++ })));
+  const [rows, setRows] = useState<Row[]>(() => pairUp(initial).map((r) => ({ ...r, key: nextKey++ })));
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
   const save = useApiMutation((windows: Omit<Row, "key">[]) => SaveAvailability(userId, windows), {
@@ -54,7 +89,16 @@ export function AP_AvailabilityEditor({
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     setDirty(false);
-    save.mutate(rows.map(({ dayOfWeek, kind, start, end, note }) => ({ dayOfWeek, kind, start, end, note })));
+    // "Both" is split back into the two windows it stands for on the way out.
+    const windows = rows.flatMap(({ dayOfWeek, kind, start, end, note }) =>
+      kind === BOTH
+        ? [
+            { dayOfWeek, kind: "WORK", start, end, note },
+            { dayOfWeek, kind: "AVAILABLE", start, end, note },
+          ]
+        : [{ dayOfWeek, kind, start, end, note }],
+    );
+    save.mutate(windows);
   }
 
   return (
@@ -112,6 +156,7 @@ export function AP_AvailabilityEditor({
                       >
                         <option value="AVAILABLE">Contact window</option>
                         <option value="WORK">Work window</option>
+                        <option value={BOTH}>Both</option>
                       </AP_Select>
                       <AP_Input
                         value={w.note}
