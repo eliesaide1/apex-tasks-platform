@@ -81,6 +81,21 @@ tasksController.post("/tasks/:number/reply-client", async (req, res) => {
   res.status(201).json(await PortalService.replyToClient(me(req), String(req.params.number), req.body));
 });
 
+// Delivered work waiting to be tested. Admins only — it is the gate before something
+// counts as finished.
+tasksController.get("/approvals", requireAdmin, async (req, res) => {
+  res.json(await RequestService.listAwaitingSignOff(me(req)));
+});
+
+tasksController.post("/tasks/:number/sign-off", requireAdmin, async (req, res) => {
+  res.json(await RequestService.signOff(me(req), String(req.params.number)));
+});
+
+tasksController.post("/tasks/:number/reopen", requireAdmin, async (req, res) => {
+  const found = await RequestService.findRequestByNumber(String(req.params.number));
+  res.json({ ok: await RequestService.reopenForFix(me(req), found, "sent back after testing") });
+});
+
 // ── Bugs found against a request ──
 //
 // Raising and editing are open to anybody who can see the request: the person who finds

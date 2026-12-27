@@ -414,3 +414,105 @@ export async function addComment(user: UserDoc, numberParam: string, input: unkn
     });
   }
 }
+
+// ── Delivered, waiting to be tested ──
+
+/**
+ * Everything that has been delivered and not yet signed off, with its tasks.
+ *
+ * The same shape the task tree returns, so the approval page can draw the rows the tasks
+ * page already draws rather than inventing a second way to show a request. Admins only:
+ * it is the gate before work counts as finished.
+ */
+export async function listAwaitingSignOff(user: UserDoc) {
+  const requests = await Request.find({ "signOff.status": "PENDING" })
+    .sort({ closedAt: -1 })
+    .populate("project", "code name color")
+    .populate("client", "name color")
+    .populate("owner", "name avatarUrl")
+    .lean();
+
+  const tasks = await Task.find({ request: { $in: requests.map((r) => r._id) } })
+    .sort({ order: 1, createdAt: 1 })
+    .select("title status dueDate assignee department request order")
+    .populate("assignee", "name avatarUrl")
+    .populate("department", "name color")
+    .lean();
+  const byRequest = new Map<string, Lean[]>();
+  for (const t of tasks) byRequest.set(String(t.request), [...(byRequest.get(String(t.request)) ?? []), t]);
+
+  return {
+    requests: requests.map((r) => ({
+      ...serializeRequest(r, user),
+      tasks: (byRequest.get(String(r._id)) ?? []).map((t) => ({
+        id: String(t._id),
+        title: t.title as string,
+        status: t.status as string,
+        dueDate: (t.dueDate as Date) ?? null,
+        assignee: userLite(t.assignee),
+        department: deptLite(t.department),
+      })),
+    })),
+  };
+}
+
+/** Tested and accepted. The request is finished for good. */
+export async function signOff(user: UserDoc, numberParam: string) {
+  const r = await findRequest(numberParam);
+  if (!canManageTasks(user)) throw forbidden("Only an admin can sign off delivered work.");
+  const request = await Request.findById(r._id);
+  if (!request) throw notFound("Request not found.");
+  if (request.signOff?.status !== "PENDING") throw badRequest("This request is not waiting to be signed off.");
+
+  request.signOff = { status: "APPROVED", decidedBy: user._id, decidedAt: new Date() } as never;
+  await request.save();
+  await logActivity({
+    actor: user.id,
+    entity: "Request",
+    entityId: request.number,
+    action: "updated",
+    summary: `signed off #${request.number} — tested and accepted`,
+    link: `/tasks/${request.number}`,
+  });
+  return { ok: true };
+}
+
+/**
+ * Something is wrong with it: back into the work.
+ *
+ * Called by hand, and by raising a bug against a request that was waiting — finding a
+ * bug during testing *is* the rejection, and asking somebody to also press a button
+ * afterwards is how a request sits on the approval page with an open bug against it.
+ *
+ * The tasks that were completed on delivery stay completed. They were done; what is not
+ * done is whatever the bug describes, and that is the bug's job to carry.
+ */
+export async function reopenForFix(user: UserDoc, requestId: unknown, why: string) {
+  const request = await Request.findById(requestId);
+  if (!request || request.signOff?.status !== "PENDING") return false;
+
+  request.signOff = { status: "NONE", decidedBy: null, decidedAt: null } as never;
+  request.status = "IN_PROGRESS";
+  request.closedAt = undefined;
+  request.phases.development.status = "PENDING";
+  await request.save();
+  const link = `/tasks/${request.number}`;
+  await logActivity({
+    actor: user.id,
+    entity: "Request",
+    entityId: request.number,
+    action: "updated",
+    summary: `reopened #${request.number} — ${why}`,
+    link,
+  });
+  if (request.owner) {
+    await notify({ user: request.owner, actor: user.id, title: `#${request.number} reopened`, body: why, link });
+  }
+  return true;
+}
+
+/** The id behind a request number, for the callers that only need that. */
+export async function findRequestByNumber(numberParam: string) {
+  const r = await findRequest(numberParam);
+  return r._id;
+}

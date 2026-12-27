@@ -31,6 +31,7 @@ import type {
   NotificationItem,
   OrgPerson,
   OrgDept,
+  TreeRequest,
   ProfileResponse,
   ProjectRow,
   ClientRow,
@@ -393,6 +394,11 @@ export const RequestFileUrl = (number: number, fileId: string) => apiUrl(`/tasks
 export const UploadClientRequestFile = (number: number, file: File, onProgress?: (fraction: number) => void) =>
   uploadTo(`/client/requests/${number}`, file, onProgress);
 export const ClientRequestFileUrl = (number: number, fileId: string) => apiUrl(`/client/requests/${number}/attachments/${fileId}`);
+
+// ── Delivered work waiting to be tested (admins) ──
+export const GetApprovals = () => get<{ requests: TreeRequest[] }>("/approvals");
+export const SignOffRequest = (number: number) => post<Ok>(`/tasks/${number}/sign-off`, {});
+export const ReopenRequest = (number: number) => post<Ok>(`/tasks/${number}/reopen`, {});
 
 // ── Bugs on a request ──
 export const GetBugs = (number: number, query: Record<string, string> = {}) =>

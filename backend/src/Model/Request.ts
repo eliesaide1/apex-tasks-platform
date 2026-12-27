@@ -86,6 +86,25 @@ const requestSchema = new Schema(
       ),
       default: () => ({}),
     },
+    /**
+     * Delivered, and waiting to be tested before it counts as finished.
+     *
+     * Finalising says the work is done; it does not say anybody has looked at it. These
+     * are two different claims by two different people, and a request that closes on the
+     * first of them is one the client finds the bugs in. PENDING holds it on the approval
+     * page until an admin either signs it off or raises a bug, which sends it back.
+     */
+    signOff: {
+      type: new Schema(
+        {
+          status: { type: String, enum: ["NONE", "PENDING", "APPROVED"], default: "NONE" },
+          decidedBy: { type: ObjectId, ref: "User", default: null },
+          decidedAt: Date,
+        },
+        { _id: false },
+      ),
+      default: () => ({}),
+    },
     phases: {
       type: new Schema(
         {

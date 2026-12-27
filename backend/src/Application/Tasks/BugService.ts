@@ -14,7 +14,7 @@ import { logActivity, notify } from "../Common/activity";
 import { isId } from "../../Infrastructure/Database/database";
 import { BUG_ENVIRONMENTS, BUG_SEVERITIES, BUG_STATUSES, BUG_TYPES } from "../Shared/constants";
 import { findRequest } from "./TaskMappers";
-import { requestAccess } from "./RequestService";
+import { reopenForFix, requestAccess } from "./RequestService";
 
 const bugInput = z.object({
   type: z.enum(BUG_TYPES).default("ERROR"),
@@ -118,6 +118,9 @@ export async function createBug(user: UserDoc, numberParam: string, input: unkno
     summary: `raised bug ${bug.number} on #${request.number}`,
     link,
   });
+  // Finding a bug while testing a delivery is the rejection. Asking for a second click
+  // afterwards is how a request sits on the approval page with an open bug against it.
+  await reopenForFix(user, request._id, `bug ${bug.number} found while testing`);
   if (body.devUser) {
     await notify({ user: body.devUser, actor: user.id, title: `Bug ${bug.number} on #${request.number}`, body: body.testDetails.slice(0, 120), link });
   }

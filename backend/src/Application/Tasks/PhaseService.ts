@@ -226,6 +226,9 @@ export async function act(user: UserDoc, numberParam: string, phase: PhaseName, 
   stamp();
   r.status = "DONE";
   r.closedAt = new Date();
+  // Delivered, not yet accepted: it leaves the task tree and lands on the approval page
+  // until somebody has actually tried it.
+  r.signOff = { status: "PENDING", decidedBy: null, decidedAt: null } as never;
   await r.save();
   // The Done report counts tasks, so delivering the request completes the work in it.
   await completeTasksOf(r, user, r.closedAt);

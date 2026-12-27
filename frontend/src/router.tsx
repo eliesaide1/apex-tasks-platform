@@ -82,6 +82,8 @@ export const router = createBrowserRouter([
               // Clients are commercial, so the list is the CEO's and the CTO's. Everyone
               // still sees which client a request is for, wherever requests are shown.
               { path: "admin/clients", lazy: screen(() => import("@/screens/clients-screen/clients-screen")) },
+              // Delivered work waiting to be tested, before it counts as finished.
+              { path: "admin/approvals", lazy: screen(() => import("@/screens/approvals-screen/approvals-screen")) },
               { path: "admin/users", lazy: screen(() => import("@/screens/admin-users-screen/admin-users-screen")) },
               { path: "admin/users/new", lazy: screen(() => import("@/screens/admin-user-new-screen/admin-user-new-screen")) },
               { path: "admin/users/:id", lazy: screen(() => import("@/screens/admin-user-screen/admin-user-screen")) },
