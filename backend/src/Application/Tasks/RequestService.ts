@@ -694,6 +694,9 @@ export async function listAwaitingSignOff(user: UserDoc) {
    * same documents plainly held it, so this asks for the small, bounded set — delivered
    * work — and decides in JavaScript, where the condition is the one you can read.
    */
+  const allDone = await Request.countDocuments({ status: "DONE" });
+  const anySignOff = await Request.countDocuments({ signOff: { $exists: true } });
+  const pendingDotted = await Request.countDocuments({ "signOff.status": "PENDING" });
   const requests = (
     await Request.find({ status: "DONE" })
       .sort({ closedAt: -1 })
@@ -721,6 +724,7 @@ export async function listAwaitingSignOff(user: UserDoc) {
     ]);
 
   return {
+    probe: { allDone, anySignOff, pendingDotted, matched: requests.length },
     requests: requests.map((r) => ({
       ...serializeRequest(r, user),
       tasks: (byRequest.get(String(r._id)) ?? []).map((t) => ({
