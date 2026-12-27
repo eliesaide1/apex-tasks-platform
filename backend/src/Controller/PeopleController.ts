@@ -88,6 +88,12 @@ peopleController.patch("/admin/users/:id", async (req, res) => {
   res.json({ user: await UserAdminService.updateUser(me(req), String(req.params.id), req.body) });
 });
 
+// Removing an account for good. Deactivating is the usual answer; this is for the ones
+// that should never have existed, and it refuses while the person still holds work.
+peopleController.delete("/admin/users/:id", async (req, res) => {
+  res.json(await UserAdminService.deleteUser(me(req), String(req.params.id)));
+});
+
 peopleController.post("/admin/users/:id/reset-password", async (req, res) => {
   res.json(await UserAdminService.resetPassword(me(req), String(req.params.id)));
 });

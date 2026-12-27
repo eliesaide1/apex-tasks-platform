@@ -1,7 +1,12 @@
 import { Link } from "react-router";
+import { Trash } from "lucide-react";
 import { ROLE_LABELS, type Role } from "@/Shared/constants";
 import { formatAge } from "@/Shared/format";
+import { DeleteAdminUser } from "@/Shared/SharedService";
 import type { AdminUser } from "@/Shared/Types";
+import { useApiMutation } from "@/hooks/useApiMutation";
+import { useMe } from "@/hooks/useAuth";
+import { peopleKeys } from "@/hooks/usePeople";
 import { AP_Avatar } from "./AP_Avatar";
 import { AP_Badge } from "./AP_Badge";
 import { AP_Card } from "./AP_Card";
@@ -10,6 +15,37 @@ import { AP_DeptCode } from "./AP_DeptCode";
 const roleTone = { ADMIN: "purple", MANAGER: "blue", MEMBER: "slate", CLIENT: "amber" } as const;
 
 /** Accounts list for admins: role, status (active / temporary password / deactivated) and last sign-in. */
+/**
+ * Removing an account for good.
+ *
+ * Deliberately a second, quieter control beside Manage rather than a button of its own
+ * weight: deactivating is the right answer almost every time, and this is for the
+ * accounts that should never have existed. The confirmation names the person, because
+ * "are you sure?" over a row you clicked by accident is not a question anybody reads.
+ */
+function DeleteButton({ user }: { user: AdminUser }) {
+  const me = useMe();
+  // Everything people-related is refreshed: the list, the directory, the chart and the
+  // lookups all held this person a moment ago.
+  const remove = useApiMutation(() => DeleteAdminUser(user.id), { invalidate: [[...peopleKeys.all], ["lookups"]] });
+  if (user.id === me.id) return null;
+  return (
+    <button
+      type="button"
+      disabled={remove.isPending}
+      onClick={() =>
+        confirm(`Delete ${user.name} from the platform for good?\n\nTheir comments and the activity log stay. If you only want to end their access, use Manage → Deactivate instead.`) &&
+        remove.mutate(undefined)
+      }
+      className="rounded p-1 text-red-600 hover:bg-red-50 disabled:opacity-50"
+      aria-label={`Delete ${user.name}`}
+      title="Delete this account"
+    >
+      <Trash className="size-4" />
+    </button>
+  );
+}
+
 export function AP_AdminUsersTable({ users }: { users: AdminUser[] }) {
   return (
     <AP_Card className="overflow-x-auto">
@@ -60,10 +96,13 @@ export function AP_AdminUsersTable({ users }: { users: AdminUser[] }) {
                 )}
               </td>
               <td className="px-4 py-3 text-xs text-slate-500">{u.lastLoginAt ? formatAge(u.lastLoginAt) : "Never"}</td>
-              <td className="px-4 py-3 text-right">
-                <Link to={`/admin/users/${u.id}`} className="text-sm font-medium text-brand-700 hover:underline">
-                  Manage
-                </Link>
+              <td className="px-4 py-3">
+                <div className="flex items-center justify-end gap-3">
+                  <Link to={`/admin/users/${u.id}`} className="text-sm font-medium text-brand-700 hover:underline">
+                    Manage
+                  </Link>
+                  <DeleteButton user={u} />
+                </div>
               </td>
             </tr>
           ))}

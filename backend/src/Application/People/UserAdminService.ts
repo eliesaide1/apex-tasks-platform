@@ -1,6 +1,6 @@
 // Account administration (admins only — enforced by the controller).
 import { z } from "zod";
-import { Client, Department, User, type UserDoc } from "../../Model";
+import { Availability, Client, Department, Lead, Meeting, Notification, Post, Request, Task, User, type UserDoc } from "../../Model";
 import { isId } from "../../Infrastructure/Database/database";
 import { generateTemporaryPassword, hashPassword } from "../../Infrastructure/Security/password";
 import { HttpError, notFound } from "../Common/errors";
@@ -143,4 +143,73 @@ export async function setActive(actor: UserDoc, id: string, input: unknown) {
     link: `/people/${id}`,
   });
   return { user, message: active ? `${user.name} can sign in again.` : `${user.name} can no longer sign in.` };
+}
+
+/**
+ * Remove somebody from the portal entirely.
+ *
+ * Deactivating is the usual answer and stays the recommended one — it ends their access
+ * while leaving every line of history intact. Deleting is for the accounts that should
+ * never have existed: a duplicate, a test, somebody added by mistake.
+ *
+ * It refuses while they still hold work. A request with no owner and tasks assigned to
+ * an id that no longer resolves is worse than an account sitting deactivated, and the
+ * refusal says what to reassign rather than making the admin guess.
+ *
+ * What goes with them is only ever theirs: their availability, their notifications,
+ * their seat at meetings, and the reporting line of anybody who reported to them, which
+ * would otherwise point at nothing and break the org chart. What they wrote stays —
+ * comments and the activity log are the record of what happened, and the screens already
+ * read a missing author as a former member.
+ */
+export async function deleteUser(actor: UserDoc, id: string) {
+  if (!isId(id)) throw notFound("User not found.");
+  if (id === actor.id) throw new HttpError(400, "You cannot delete your own account.");
+  const user = await User.findById(id);
+  if (!user) throw notFound("User not found.");
+  if (user.role === "ADMIN" && (await otherActiveAdmins(id)) === 0) {
+    throw new HttpError(400, "This is the last admin. Make somebody else an admin first.");
+  }
+
+  const [tasks, requests, teams, meetings, leads, posts] = await Promise.all([
+    Task.countDocuments({ assignee: user._id, status: { $nin: ["DONE"] } }),
+    Request.countDocuments({ owner: user._id, status: { $nin: ["DONE", "CANCELLED"] } }),
+    Department.countDocuments({ lead: user._id }),
+    Meeting.countDocuments({ organizer: user._id }),
+    Lead.countDocuments({ owner: user._id }),
+    Post.countDocuments({ owner: user._id }),
+  ]);
+  const holding = [
+    tasks && `${tasks} open task${tasks === 1 ? "" : "s"}`,
+    requests && `${requests} open request${requests === 1 ? "" : "s"}`,
+    teams && `${teams} team${teams === 1 ? "" : "s"} they lead`,
+    meetings && `${meetings} meeting${meetings === 1 ? "" : "s"} they called`,
+    leads && `${leads} prospect${leads === 1 ? "" : "s"}`,
+    posts && `${posts} content item${posts === 1 ? "" : "s"}`,
+  ].filter(Boolean) as string[];
+  if (holding.length) {
+    throw new HttpError(
+      400,
+      `${user.name} still has ${holding.join(", ")}. Hand that over to somebody else first, or deactivate the account instead — that ends their access and keeps the history.`,
+    );
+  }
+
+  const { name, email } = user;
+  await Promise.all([
+    Availability.deleteMany({ user: user._id }),
+    Notification.deleteMany({ user: user._id }),
+    Meeting.updateMany({ "attendees.user": user._id }, { $pull: { attendees: { user: user._id } } }),
+    // Anybody who reported to them is left reporting to nobody rather than to a ghost.
+    User.updateMany({ manager: user._id }, { manager: null }),
+  ]);
+  await user.deleteOne();
+
+  await logActivity({
+    actor: actor.id,
+    entity: "User",
+    entityId: id,
+    action: "deleted",
+    summary: `deleted the account for ${name} (${email})`,
+  });
+  return { name };
 }

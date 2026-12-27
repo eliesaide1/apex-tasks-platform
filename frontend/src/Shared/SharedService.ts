@@ -451,6 +451,9 @@ export const GetAdminUsers = () => get<{ users: AdminUser[] }>("/admin/users");
 
 export const GetAdminUser = (id: string) => get<{ user: AccountUser }>(`/admin/users/${id}`);
 
+/** Removes the account for good. Refused while the person still holds work. */
+export const DeleteAdminUser = (id: string) => del<{ name: string }>(`/admin/users/${id}`);
+
 export const CreateAdminUser = (account: Body) => post<CreatedAccount>("/admin/users", account);
 
 export const UpdateAdminUser = (id: string, account: Body) => patch<unknown>(`/admin/users/${id}`, account);
