@@ -68,7 +68,17 @@ function smtpConfig() {
   };
 }
 
+/** Whatever build is actually running, so a deploy can be identified from outside. */
+const version = (() => {
+  try {
+    return JSON.parse(readFileSync(path.join(serverRoot, "package.json"), "utf8")).version as string;
+  } catch {
+    return "unknown";
+  }
+})();
+
 export const config = {
+  version,
   env: process.env.NODE_ENV ?? "development",
   isProd: process.env.NODE_ENV === "production",
   port: Number(process.env.PORT ?? 4000),

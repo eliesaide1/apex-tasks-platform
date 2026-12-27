@@ -43,8 +43,16 @@ export function createApp() {
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
 
+  /**
+   * Alive, and which build is answering.
+   *
+   * Without the version, "is my change live yet?" can only be answered by finding
+   * something the change does and poking at it — which is slow, and worse, ambiguous
+   * when the thing you are poking is the thing you are unsure about. The version is
+   * read from package.json at startup, so it is whatever actually got deployed.
+   */
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true });
+    res.json({ ok: true, version: config.version });
   });
 
   // Disk-backed attachments. Mounted ahead of the session and CSRF middleware because the
