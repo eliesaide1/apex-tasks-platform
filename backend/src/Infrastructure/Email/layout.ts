@@ -29,6 +29,11 @@ export type Blocks = {
   listTitle?: string;
   list?: Row[];
   action?: { label: string; url: string };
+  /**
+   * More than one thing to do. An invitation is answered yes or no, and putting one of
+   * those in the body text makes it the wrong answer to take.
+   */
+  actions?: { label: string; url: string; tone?: "primary" | "secondary" }[];
   /** Small print under the button. */
   note?: string;
 };
@@ -52,6 +57,7 @@ export function renderText(b: Blocks) {
     out.push(`${b.listTitle ?? "Details"}:\n${b.list.map((r) => `  • ${r.title}${r.meta ? ` — ${r.meta}` : ""}`).join("\n")}`);
   }
   if (b.action) out.push(`${b.action.label}: ${b.action.url}`);
+  for (const a of b.actions ?? []) out.push(`${a.label}: ${a.url}`);
   if (b.note) out.push(b.note);
   return `${out.join("\n\n")}\n\n—\nApex Tasks`;
 }
@@ -108,6 +114,22 @@ export function renderHtml(b: Blocks) {
         `color:#ffffff;text-decoration:none">${esc(b.action.label)}</a></td></tr></table>` +
         `<p style="margin:0 0 4px;font-size:12px;color:${MUTED};word-break:break-all">${esc(b.action.url)}</p>`,
     );
+  }
+
+  if (b.actions?.length) {
+    // Side by side in a row of cells: floats and flex are both unreliable in mail clients.
+    const cells = b.actions
+      .map((a) => {
+        const secondary = a.tone === "secondary";
+        return (
+          `<td style="padding:0 8px 0 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr>` +
+          `<td style="border-radius:8px;background:${secondary ? "#ffffff" : BRAND};border:1px solid ${secondary ? "#cbd5e1" : BRAND}">` +
+          `<a href="${esc(a.url)}" style="display:inline-block;padding:11px 20px;font-size:14px;font-weight:600;` +
+          `color:${secondary ? INK : "#ffffff"};text-decoration:none">${esc(a.label)}</a></td></tr></table></td>`
+        );
+      })
+      .join("");
+    parts.push(`<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px"><tr>${cells}</tr></table>`);
   }
 
   if (b.note) parts.push(`<p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:${MUTED}">${esc(b.note)}</p>`);

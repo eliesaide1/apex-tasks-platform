@@ -6,6 +6,9 @@ import { forbidden, notFound } from "../Common/errors";
 import { isManager, sameId } from "../Common/permissions";
 import { parse } from "../Common/validation";
 import { logActivity, notify } from "../Common/activity";
+import { mailMeetingInvite } from "../Common/mail";
+import { signRsvp, verifyRsvp } from "../../Infrastructure/Security/rsvpToken";
+import { config } from "../../Infrastructure/Config/config";
 import { DAYS } from "../Shared/constants";
 import { formatRange, parseMinute, weekStartMonday } from "../Shared/time";
 import { loadMeetings, loadTeam, meetingConflicts, zoneOptions } from "./ScheduleData";
@@ -127,6 +130,48 @@ function whenText(m: MeetingInput) {
     : `${m.date!.toISOString().slice(0, 10)} ${formatRange(m.start, m.end)} (${m.timezone})`;
 }
 
+/**
+ * Email everybody invited, each with their own pair of answer links.
+ *
+ * Per person rather than one message to all of them: the links say who is answering, and
+ * a shared one would let whoever clicks first answer for everybody. Best-effort, like
+ * every other send — the meeting is already in the schedule by the time this runs.
+ */
+async function inviteByEmail(
+  meeting: { id: string; title: string; purpose?: string | null; agenda?: string | null; location?: string | null; timezone?: string },
+  when: string,
+  attendeeIds: string[],
+  organizerName: string,
+  kind: "new" | "updated" | "cancelled",
+) {
+  const people = await User.find({ _id: { $in: attendeeIds }, active: true }).select("name email").lean();
+  const everyone = people.map((p) => p.name);
+  const openUrl = `${config.appUrl}${MEETINGS_LINK}#m-${meeting.id}`;
+  for (const p of people) {
+    if (!p.email) continue;
+    const [confirm, decline] =
+      kind === "cancelled"
+        ? [undefined, undefined]
+        : await Promise.all([signRsvp(meeting.id, String(p._id), "CONFIRMED"), signRsvp(meeting.id, String(p._id), "DECLINED")]);
+    await mailMeetingInvite({
+      to: { name: p.name, email: p.email },
+      kind,
+      meeting: {
+        title: meeting.title,
+        purpose: meeting.purpose ?? null,
+        agenda: meeting.agenda ?? null,
+        when,
+        location: meeting.location ?? null,
+        organizer: organizerName,
+        attendees: everyone,
+      },
+      confirmUrl: confirm ? `${config.appUrl}/api/meetings/rsvp/${confirm}` : undefined,
+      declineUrl: decline ? `${config.appUrl}/api/meetings/rsvp/${decline}` : undefined,
+      openUrl,
+    });
+  }
+}
+
 async function checkAttendees(ids: string[]) {
   const unique = [...new Set(ids)];
   const count = await User.countDocuments({ _id: { $in: unique }, active: true });
@@ -147,6 +192,7 @@ export async function createMeeting(user: UserDoc, input: unknown) {
   for (const a of attendees) {
     await notify({ user: a, actor: user.id, title: `New meeting: ${m.title}`, body: `${when}. Please confirm or decline.`, link: `${MEETINGS_LINK}#m-${created.id}` });
   }
+  await inviteByEmail({ id: created.id as string, ...meetingData(m) }, when, attendees, user.name, "new");
   return { id: created.id as string };
 }
 
@@ -169,6 +215,7 @@ export async function updateMeeting(user: UserDoc, id: string, input: unknown) {
   for (const a of attendees) {
     await notify({ user: a, actor: user.id, title: `Meeting updated: ${m.title}`, body: `${when}. Please confirm or decline.`, link: `${MEETINGS_LINK}#m-${existing.id}` });
   }
+  await inviteByEmail({ id: existing.id as string, ...meetingData(m) }, when, attendees, user.name, "updated");
   return { id: existing.id as string };
 }
 
@@ -183,6 +230,17 @@ export async function deleteMeeting(user: UserDoc, id: string) {
   for (const a of meeting.attendees) {
     await notify({ user: a.user, actor: user.id, title: `Meeting cancelled: ${meeting.title}`, link: MEETINGS_LINK });
   }
+  const cancelledWhen =
+    meeting.recurrence === "WEEKLY"
+      ? `every ${DAYS[meeting.dayOfWeek ?? 0]} ${formatRange(meeting.startMinute, meeting.endMinute)} (${meeting.timezone})`
+      : `${meeting.date?.toISOString().slice(0, 10) ?? ""} ${formatRange(meeting.startMinute, meeting.endMinute)} (${meeting.timezone})`;
+  await inviteByEmail(
+    { id: String(meeting._id), title: meeting.title, purpose: meeting.purpose, agenda: meeting.agenda, location: meeting.location },
+    cancelledWhen,
+    meeting.attendees.map((a) => String(a.user)),
+    user.name,
+    "cancelled",
+  );
 }
 
 /** Attendee answers for themselves: CONFIRMED | DECLINED | PENDING. */
@@ -199,4 +257,35 @@ export async function rsvp(user: UserDoc, id: string, input: unknown) {
   await logActivity({ actor: user.id, entity: "Meeting", entityId: meeting.id, action: "rsvp", summary: `${verb} "${meeting.title}"`, link: MEETINGS_LINK });
   await notify({ user: meeting.organizer, actor: user.id, title: `${user.name} ${verb} "${meeting.title}"`, link: `${MEETINGS_LINK}#m-${meeting.id}` });
   return { status };
+}
+
+/**
+ * Answering from the email.
+ *
+ * The same write as answering in the portal, reached without a session — the link proves
+ * who it is for and what it says. Nothing is trusted from the request itself: the id, the
+ * person and the answer all come out of the signature, so the only thing a caller can
+ * change is which signed link they click.
+ */
+export async function rsvpByToken(token: string) {
+  const claim = await verifyRsvp(token);
+  if (!claim) return { ok: false as const, reason: "This link is not valid any more." };
+
+  const meeting = await Meeting.findById(claim.meetingId);
+  if (!meeting) return { ok: false as const, reason: "This meeting is no longer on the schedule." };
+  const attendee = meeting.attendees.find((a) => String(a.user) === claim.userId);
+  if (!attendee) return { ok: false as const, reason: "You are not on the list for this meeting." };
+
+  attendee.status = claim.answer;
+  await meeting.save();
+  const person = await User.findById(claim.userId).select("name").lean();
+  await logActivity({
+    actor: claim.userId,
+    entity: "Meeting",
+    entityId: meeting.id,
+    action: "updated",
+    summary: `${person?.name ?? "Somebody"} ${claim.answer === "CONFIRMED" ? "confirmed" : "declined"} "${meeting.title}" by email`,
+    link: MEETINGS_LINK,
+  });
+  return { ok: true as const, answer: claim.answer, title: meeting.title, name: person?.name ?? "" };
 }

@@ -10,6 +10,7 @@
 //   a task that skips approval -> the person it landed on, straight away
 //   a request raised           -> its approvers (Gabriel or Elie)
 //   a request opened by one of them -> the other approvers, so nothing opens unseen
+//   a meeting is called            -> everybody invited, answerable from the email
 //   a task's status changes        -> the admins, for the statuses set in Settings
 //   a client follows up            -> the approvers and whoever holds the work
 //   Apex replies to the client     -> the client's own people, copies as configured
@@ -552,6 +553,72 @@ export async function mailRequestRejected(opts: {
       facts: [{ label: "Reason", value: opts.note?.trim() || "none given" }],
       action: open(opts.request, "See the request"),
       note: "Nothing has been assigned and no work follows from it. The record is kept so the decision stays visible, but it never became work.",
+    },
+  });
+}
+
+// ── Meetings ──
+
+/**
+ * An invitation, carrying everything the meeting card shows.
+ *
+ * The agenda is in it rather than behind a link, because the question somebody answers
+ * from their inbox is "do I need to be at this?" and that is answered by the agenda. The
+ * two buttons answer it in one click: the link is signed and says which meeting, which
+ * person and which answer, so clicking it records the same RSVP the portal would.
+ */
+export async function mailMeetingInvite(opts: {
+  to: { name: string; email: string };
+  kind: "new" | "updated" | "cancelled";
+  meeting: {
+    title: string;
+    purpose?: string | null;
+    agenda?: string | null;
+    when: string;
+    /** Their own zone, when it is not the one the meeting is anchored to. */
+    alsoWhen?: string | null;
+    location?: string | null;
+    organizer: string;
+    attendees: string[];
+  };
+  confirmUrl?: string;
+  declineUrl?: string;
+  openUrl: string;
+}) {
+  if (!opts.to.email) return;
+  const m = opts.meeting;
+  const cancelled = opts.kind === "cancelled";
+  const facts: Fact[] = [
+    { label: "When", value: m.when },
+    ...(m.alsoWhen ? [{ label: "Your time", value: m.alsoWhen }] : []),
+    ...(m.location ? [{ label: "Where", value: m.location }] : []),
+    { label: "Called by", value: m.organizer },
+    { label: "Who is invited", value: m.attendees.join(", ") },
+  ];
+
+  await sendMail({
+    to: opts.to.email,
+    subject: `${cancelled ? "Cancelled" : opts.kind === "updated" ? "Updated" : "Meeting"}: ${m.title} — ${m.when}`,
+    blocks: {
+      heading: cancelled ? `${m.title} is cancelled` : m.title,
+      intro: cancelled
+        ? `${m.organizer} cancelled this. Nothing is needed from you.`
+        : m.purpose || `${m.organizer} would like you there.`,
+      facts,
+      // The agenda as written, so the mail says what the meeting is for rather than
+      // asking somebody to open a page to find out.
+      ...(m.agenda && !cancelled ? { quote: m.agenda } : {}),
+      ...(cancelled || !opts.confirmUrl || !opts.declineUrl
+        ? { action: { label: "Open the schedule", url: opts.openUrl } }
+        : {
+            actions: [
+              { label: "Confirm", url: opts.confirmUrl },
+              { label: "Decline", url: opts.declineUrl, tone: "secondary" as const },
+            ],
+          }),
+      note: cancelled
+        ? "It has been taken off the schedule."
+        : "Answering here is the same as answering in the portal — your reply shows on the meeting either way.",
     },
   });
 }
