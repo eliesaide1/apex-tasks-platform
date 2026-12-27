@@ -454,6 +454,8 @@ export type AdminUser = Person & {
   manager?: string | null;
   /** The last time they did anything. Absent for an account that has never been used. */
   lastSeenAt?: string | null;
+  /** Whether the portal has heard from them in the last few minutes. Decided server-side. */
+  online?: boolean;
 };
 export type AccountUser = Person & { department: string | null; manager: string | null; client: string | null };
 export type CreatedAccount = { user: AdminUser; tempPassword: string };

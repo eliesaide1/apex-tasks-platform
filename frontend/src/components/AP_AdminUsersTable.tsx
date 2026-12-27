@@ -103,11 +103,26 @@ export function AP_AdminUsersTable({ users }: { users: AdminUser[] }) {
               {/* When they were last doing something, not when they last typed a
                   password — a session lasts a fortnight, so the two are not the same
                   question. The sign-in is still there on hover. */}
+              {/* Here now, or how long ago. The dot answers the question at a glance and
+                  the time answers it properly; showing "2 min ago" for somebody who is
+                  looking at the screen is the thing this replaced. */}
               <td
-                className="px-4 py-3 text-xs text-slate-500"
+                className="px-4 py-3 text-xs"
                 title={u.lastLoginAt ? `Last signed in ${formatAge(u.lastLoginAt)}` : "Has never signed in"}
               >
-                {u.lastSeenAt ? formatAge(u.lastSeenAt) : u.lastLoginAt ? formatAge(u.lastLoginAt) : "Never"}
+                {u.online ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                    <span className="relative flex size-2">
+                      <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                      <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+                    </span>
+                    Active now
+                  </span>
+                ) : (
+                  <span className="text-slate-500">
+                    {u.lastSeenAt ? formatAge(u.lastSeenAt) : u.lastLoginAt ? formatAge(u.lastLoginAt) : "Never"}
+                  </span>
+                )}
               </td>
               <td className="px-4 py-3">
                 <div className="flex items-center justify-end gap-3">

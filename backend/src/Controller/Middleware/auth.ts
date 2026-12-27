@@ -27,8 +27,15 @@ const isStaleSession = (user: UserDoc, issuedAt: number) => {
   return !!cutoff && issuedAt < Math.floor(cutoff / 1000);
 };
 
-/** How stale "last seen" may get before it is worth another write. */
-const SEEN_EVERY = 5 * 60 * 1000;
+/**
+ * How stale "last seen" may get before it is worth another write.
+ *
+ * Two minutes, so a presence dot drawn from it is never more than two minutes behind
+ * while still costing one write per person per two minutes of use rather than one per
+ * click. The threshold that decides "active now" is deliberately wider than this, so
+ * somebody mid-session never flickers offline between writes.
+ */
+const SEEN_EVERY = 2 * 60 * 1000;
 
 /** Loads the signed-in user (if any) onto req.user. Never rejects. */
 export const loadUser: RequestHandler = async (req, _res, next) => {

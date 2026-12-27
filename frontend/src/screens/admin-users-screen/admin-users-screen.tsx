@@ -10,7 +10,10 @@ import { AP_AdminUsersTable } from "@/components/AP_AdminUsersTable";
 
 export default function AdminUsersScreen() {
   useDocumentTitle("Users & access");
-  const q = useQuery({ queryKey: peopleKeys.adminUsers, queryFn: GetAdminUsers });
+  // Presence goes stale on its own, so the list refreshes itself while it is open. A
+  // minute is well inside the five that decide "active now", and costs one small query
+  // per admin with the page up — far less than holding a socket open for a green dot.
+  const q = useQuery({ queryKey: peopleKeys.adminUsers, queryFn: GetAdminUsers, refetchInterval: 60_000 });
   const users = q.data?.users ?? [];
 
   return (

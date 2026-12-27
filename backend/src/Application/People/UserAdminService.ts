@@ -37,11 +37,27 @@ async function checkRefs(data: { department: string | null; client?: string | nu
   if (data.client && !(await Client.exists({ _id: data.client }))) throw new HttpError(400, "Unknown client.");
 }
 
-export function listUsers() {
-  return User.find()
+/**
+ * Somebody counts as here if the portal heard from them in the last five minutes.
+ *
+ * Wider than the two minutes between writes, so an open session never blinks out between
+ * them. Decided on the server's clock: a browser with the wrong time would otherwise show
+ * the whole company as offline, or all of it as here.
+ */
+const ONLINE_WITHIN = 5 * 60 * 1000;
+
+export async function listUsers() {
+  const users = await User.find()
     .sort({ active: -1, name: 1 })
     .select("name email title role avatarUrl active mustChangePassword lastLoginAt lastSeenAt department")
-    .populate("department", "name");
+    .populate("department", "name")
+    .lean();
+  const now = Date.now();
+  return users.map((u) => ({
+    ...u,
+    id: String(u._id),
+    online: !!u.active && !!u.lastSeenAt && now - new Date(u.lastSeenAt).getTime() < ONLINE_WITHIN,
+  }));
 }
 
 export async function getUser(id: string) {
