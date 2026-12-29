@@ -52,7 +52,9 @@ export function AP_Punch() {
     return () => window.clearInterval(id);
   }, [openedAt]);
 
-  const invalidate = [[...KEY], ["workload"]];
+  // Attendance too: an admin watching that page is often the person pressing this, and a
+  // row that appears a minute later reads as a button that did not work.
+  const invalidate = [[...KEY], ["workload"], ["attendance"]];
   const punchIn = useApiMutation(CheckIn, { invalidate });
   const punchOut = useApiMutation(CheckOut, { invalidate });
   const correct = useApiMutation(({ id, endedAt }: { id: string; endedAt: string }) => CorrectShift(id, endedAt), { invalidate });

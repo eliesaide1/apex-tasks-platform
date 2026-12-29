@@ -160,6 +160,8 @@ export type AttendanceDay = {
   lastOut: string | null;
   shiftCount: number;
   minutes: number;
+  /** Every punch of the day, in order — three times in and out is three pairs. */
+  punches: { in: string; out: string | null; minutes: number; closedBy: "them" | "system" | "running" }[];
   /** Some part of this day was closed by the server rather than by the person. */
   guessed: boolean;
 };

@@ -15,6 +15,10 @@ import { AP_Select } from "@/components/AP_Select";
 
 const hm = (mins: number) => (mins <= 0 ? "—" : formatDuration(mins));
 
+/** The same, but a running shift says "0 min" rather than looking like missing data. */
+const dayHours = (d: { minutes: number; punches: { out: string | null }[] }) =>
+  d.punches.some((p) => p.out === null) ? formatDuration(Math.max(d.minutes, 0)) : hm(d.minutes);
+
 /**
  * Who was in, and when.
  *
@@ -30,10 +34,18 @@ export default function AttendanceScreen() {
   const [from, setFrom] = useQueryParam("from");
   const [to, setTo] = useQueryParam("to");
   const [user, setUser] = useQueryParam("user");
-  const query = { from: from ?? undefined, to: to ?? undefined, user: user ?? undefined };
+  const query = { from: from || undefined, to: to || undefined, user: user || undefined };
 
   const { users } = useLookups();
-  const q = useQuery({ queryKey: ["attendance", from, to, user], queryFn: () => GetAttendance(query) });
+  // Refreshed on its own as well as on the punch that invalidates it: the people this
+  // page is about are checking in and out while it is open, and somebody else's punch has
+  // no button here to hang a refresh on.
+  const q = useQuery({
+    queryKey: ["attendance", from, to, user],
+    queryFn: () => GetAttendance(query),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
   const report = q.data;
 
   return (
@@ -56,13 +68,13 @@ export default function AttendanceScreen() {
           a phone, with no breakpoint doing the deciding. */}
       <AP_Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
         <AP_Field label="From" className="min-w-[9.5rem] flex-1">
-          <AP_Input type="date" value={from ?? report?.from ?? ""} onChange={(e) => setFrom(e.target.value || null)} />
+          <AP_Input type="date" value={from || report?.from || ""} onChange={(e) => setFrom(e.target.value || null)} />
         </AP_Field>
         <AP_Field label="To" className="min-w-[9.5rem] flex-1">
-          <AP_Input type="date" value={to ?? report?.to ?? ""} onChange={(e) => setTo(e.target.value || null)} />
+          <AP_Input type="date" value={to || report?.to || ""} onChange={(e) => setTo(e.target.value || null)} />
         </AP_Field>
         <AP_Field label="Person" className="min-w-[12rem] flex-1">
-          <AP_Select value={user ?? ""} onChange={(e) => setUser(e.target.value || null)}>
+          <AP_Select value={user || ""} onChange={(e) => setUser(e.target.value || null)}>
             <option value="">Everyone</option>
             {users.map((p) => (
               <option key={p.id} value={p.id}>
@@ -86,11 +98,16 @@ export default function AttendanceScreen() {
                   <span className="text-xs text-slate-500">
                     {d.weekday} {d.date}
                   </span>
-                  <span className="ml-auto text-sm font-semibold tabular-nums text-slate-800">{hm(d.minutes)}</span>
-                  <span className="w-full text-xs text-slate-600 tabular-nums">
-                    In {d.firstIn} · {d.lastOut ? `Out ${d.lastOut}` : "still checked in"}
-                    {d.shiftCount > 1 && ` · ${d.shiftCount} shifts`}
-                    {d.guessed && <span className="text-amber-700"> · closed by system</span>}
+                  <span className="ml-auto text-sm font-semibold tabular-nums text-slate-800">{dayHours(d)}</span>
+                  {/* Wraps across as many lines as the day needs: three in-and-outs is
+                      three pairs, and they are the point of the row. */}
+                  <span className="flex w-full flex-wrap gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums">
+                    {d.punches.map((p, i) => (
+                      <span key={`${p.in}-${i}`} className={p.closedBy === "system" ? "text-amber-700" : undefined}>
+                        {p.in} → {p.out ?? "now"}
+                        {i < d.punches.length - 1 && " ·"}
+                      </span>
+                    ))}
                   </span>
                 </AP_Card>
               ))}
@@ -106,6 +123,7 @@ export default function AttendanceScreen() {
                     <th className="px-3 py-3">Team</th>
                     <th className="px-3 py-3">Checked in</th>
                     <th className="px-3 py-3">Checked out</th>
+                    <th className="px-3 py-3">Shifts</th>
                     <th className="px-3 py-3">Hours</th>
                   </tr>
                 </thead>
@@ -120,19 +138,30 @@ export default function AttendanceScreen() {
                         <span className="block text-xs text-slate-500">{d.title}</span>
                       </td>
                       <td className="px-3 py-3 text-slate-600">{d.team ?? "—"}</td>
+                      {/* One line per punch, the two columns stepping down together, so a
+                          day somebody was in and out three times reads as three pairs
+                          rather than as one long stretch. */}
                       <td className="px-3 py-3 tabular-nums text-slate-700">
-                        {d.firstIn}
-                        {d.shiftCount > 1 && <span className="block text-xs text-slate-500">{d.shiftCount} shifts</span>}
-                      </td>
-                      <td className="px-3 py-3 tabular-nums text-slate-700">
-                        {d.lastOut ?? <span className="text-emerald-700">still checked in</span>}
-                        {d.guessed && (
-                          <span className="flex items-center gap-1 text-xs text-amber-700">
-                            <TriangleAlert className="size-3" /> closed by system
+                        {d.punches.map((p, i) => (
+                          <span key={`${p.in}-${i}`} className="block">
+                            {p.in}
                           </span>
-                        )}
+                        ))}
                       </td>
-                      <td className="px-3 py-3 font-semibold tabular-nums text-slate-800">{hm(d.minutes)}</td>
+                      <td className="px-3 py-3 tabular-nums text-slate-700">
+                        {d.punches.map((p, i) => (
+                          <span key={`${p.out ?? "open"}-${i}`} className="block">
+                            {p.out ?? <span className="text-emerald-700">still checked in</span>}
+                            {p.closedBy === "system" && (
+                              <span className="ml-1 inline-flex items-center gap-1 text-xs text-amber-700">
+                                <TriangleAlert className="size-3" /> closed by system
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </td>
+                      <td className="px-3 py-3 tabular-nums text-slate-600">{d.shiftCount}</td>
+                      <td className="px-3 py-3 font-semibold tabular-nums text-slate-800">{dayHours(d)}</td>
                     </tr>
                   ))}
                 </tbody>

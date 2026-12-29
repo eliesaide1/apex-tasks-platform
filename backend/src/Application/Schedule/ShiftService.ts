@@ -263,6 +263,14 @@ export type AttendanceDay = {
   lastOut: string | null;
   shiftCount: number;
   minutes: number;
+  /**
+   * Every punch of the day, in order.
+   *
+   * Somebody in and out three times has three pairs, and all six times are theirs to see:
+   * a row collapsed to the first in and the last out reads like one long day and quietly
+   * hides when they were away.
+   */
+  punches: { in: string; out: string | null; minutes: number; closedBy: "them" | "system" | "running" }[];
   /** True when any part of the day was closed by the server rather than by the person. */
   guessed: boolean;
 };
@@ -336,22 +344,26 @@ export async function attendance(viewer: UserDoc, query: { from?: string; to?: s
     const minutes = minutesWithin(row(s), from, to, now);
     const dept = person.department as unknown as { name: string } | null;
 
+    const closedBy = (!s.endedAt ? "running" : s.endedAutomatically ? "system" : "them") as "them" | "system" | "running";
+    const punch = { in: asClock(s.startedAt, personZone), out: s.endedAt ? asClock(s.endedAt, personZone) : null, minutes, closedBy };
+
     rows.push({
       date,
       userId: String(person._id),
       name: person.name,
-      checkedIn: asClock(s.startedAt, personZone),
-      checkedOut: s.endedAt ? asClock(s.endedAt, personZone) : null,
+      checkedIn: punch.in,
+      checkedOut: punch.out,
       minutes,
-      closedBy: !s.endedAt ? "running" : s.endedAutomatically ? "system" : "them",
+      closedBy,
     });
 
     const key = `${date}|${String(person._id)}`;
     const existing = days.get(key);
     if (existing) {
-      existing.lastOut = s.endedAt ? asClock(s.endedAt, personZone) : null;
+      existing.lastOut = punch.out;
       existing.shiftCount += 1;
       existing.minutes += minutes;
+      existing.punches.push(punch);
       existing.guessed = existing.guessed || !!s.endedAutomatically;
     } else {
       days.set(key, {
@@ -366,6 +378,7 @@ export async function attendance(viewer: UserDoc, query: { from?: string; to?: s
         lastOut: s.endedAt ? asClock(s.endedAt, personZone) : null,
         shiftCount: 1,
         minutes,
+        punches: [punch],
         guessed: !!s.endedAutomatically,
       });
     }
@@ -413,6 +426,7 @@ export async function attendanceWorkbook(viewer: UserDoc, query: { from?: string
         { header: "Checked in", width: 11 },
         { header: "Checked out", width: 12 },
         { header: "Shifts", width: 7 },
+        { header: "All times", width: 34 },
         { header: "Hours", width: 8 },
         { header: "Note", width: 22 },
       ],
@@ -425,6 +439,7 @@ export async function attendanceWorkbook(viewer: UserDoc, query: { from?: string
         d.firstIn,
         d.lastOut ?? "still checked in",
         d.shiftCount,
+        d.punches.map((p) => `${p.in}–${p.out ?? "…"}`).join(", "),
         hours(d.minutes),
         d.guessed ? "End closed by system" : null,
       ]),
