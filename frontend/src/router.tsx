@@ -85,6 +85,8 @@ export const router = createBrowserRouter([
               // Delivered work waiting to be tested, before it counts as finished.
               { path: "admin/approvals", lazy: screen(() => import("@/screens/approvals-screen/approvals-screen")) },
               { path: "admin/users", lazy: screen(() => import("@/screens/admin-users-screen/admin-users-screen")) },
+              // Who was in and when, with the spreadsheet of it.
+              { path: "admin/attendance", lazy: screen(() => import("@/screens/attendance-screen/attendance-screen")) },
               { path: "admin/users/new", lazy: screen(() => import("@/screens/admin-user-new-screen/admin-user-new-screen")) },
               { path: "admin/users/:id", lazy: screen(() => import("@/screens/admin-user-screen/admin-user-screen")) },
               { path: "admin/activity", lazy: screen(() => import("@/screens/activity-screen/activity-screen")) },

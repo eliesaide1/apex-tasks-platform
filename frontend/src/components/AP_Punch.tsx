@@ -19,6 +19,13 @@ const dayOf = (d: string) => new Date(d).toLocaleDateString("en-GB", { weekday: 
 
 const hm = (mins: number) => (mins <= 0 ? "0 min" : formatDuration(mins));
 
+/** The same figure with the words taken out, for a header that has run out of width. */
+const compact = (mins: number) => {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h ? `${h}h${String(m).padStart(2, "0")}` : `${m}m`;
+};
+
 /**
  * Punching in and out, in the top bar.
  *
@@ -57,7 +64,7 @@ export function AP_Punch() {
   const guessed = data.guessed;
 
   return (
-    <div className="relative flex items-center gap-2">
+    <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
       {openedAt ? (
         <>
           <button
@@ -70,12 +77,23 @@ export function AP_Punch() {
               <span className="absolute inline-flex size-2 animate-ping rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
             </span>
-            <span className="font-semibold tabular-nums text-slate-800">{hm(running)}</span>
+            <span className="font-semibold tabular-nums text-slate-800">
+              <span className="sm:hidden">{compact(running)}</span>
+              <span className="hidden sm:inline">{hm(running)}</span>
+            </span>
             <span className="hidden text-xs text-slate-500 sm:inline">since {clock(openedAt)}</span>
           </button>
-          <AP_Button size="sm" variant="secondary" disabled={busy} onClick={() => punchOut.mutate(undefined)}>
-            <LogOut className="size-3.5" /> {punchOut.isPending ? "Checking out…" : "Check out"}
-          </AP_Button>
+          {/* On a phone the header has room for one control, and it is the clock itself;
+              checking out moves into the panel a tap away.
+
+              Hidden on a wrapper rather than on the button: AP_Button's own `inline-flex`
+              is defined after `hidden` in the stylesheet, so `hidden` on the button itself
+              loses and the button stays on screen. */}
+          <span className="hidden sm:inline-flex">
+            <AP_Button size="sm" variant="secondary" disabled={busy} onClick={() => punchOut.mutate(undefined)}>
+              <LogOut className="size-3.5" /> {punchOut.isPending ? "Checking out…" : "Check out"}
+            </AP_Button>
+          </span>
         </>
       ) : (
         <>
@@ -95,7 +113,19 @@ export function AP_Punch() {
       )}
 
       {panel && (
-        <div className="absolute top-full right-0 z-30 mt-1 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+        <div className="fixed inset-x-3 top-[4.25rem] z-30 rounded-xl border border-slate-200 bg-white p-3 shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-1 sm:w-76">
+          {/* Said here as well as in the badge, because the badge drops it for want of
+              width on a narrow screen. */}
+          {openedAt && (
+            <div className="sm:hidden">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-slate-500">Checked in at {clock(openedAt)}</span>
+                <AP_Button size="sm" variant="secondary" disabled={busy} onClick={() => punchOut.mutate(undefined)}>
+                  <LogOut className="size-3.5" /> {punchOut.isPending ? "Checking out…" : "Check out"}
+                </AP_Button>
+              </div>
+            </div>
+          )}
           <div className="flex items-baseline justify-between border-b border-slate-100 pb-2">
             <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">This week</span>
             <span className="text-sm font-semibold tabular-nums text-slate-800">{hm(data.weekMinutes)}</span>

@@ -11,12 +11,13 @@
 // the server, at the end of that day's declared working hours when there are any, and
 // flagged as a guess so the person can correct it.
 import { z } from "zod";
-import { Availability, Shift, User, type UserDoc } from "../../Model";
+import { Availability, Shift, STAFF, User, type UserDoc } from "../../Model";
 import { badRequest, notFound } from "../Common/errors";
 import { parse } from "../Common/validation";
 import { isId } from "../../Infrastructure/Database/database";
 import { canSeeAllTasks } from "../Common/permissions";
 import { utcToZoned, zonedToUtc } from "../Shared/time";
+import { buildWorkbook } from "../Shared/xlsx";
 
 /** Past this, a shift is not a long day — it is one somebody forgot about. */
 const ABANDONED_AFTER_HOURS = 14;
@@ -239,4 +240,218 @@ export async function weekMinutesByUser(viewer: UserDoc, weekStartDate: Date) {
     byUser.set(key, (byUser.get(key) ?? 0) + minutesWithin(row(s), weekStart, weekEnd, now));
   }
   return byUser;
+}
+
+// ── The attendance report ──
+
+/**
+ * Who was in, and when, day by day.
+ *
+ * Times are shown in the clock of the person who punched them: "Hassan checked in at
+ * 09:03" has to mean his 09:03, not the reader's. Only days with shifts appear — a table
+ * padded with every empty weekend is a table nobody reads to the bottom of.
+ */
+export type AttendanceDay = {
+  date: string;
+  weekday: string;
+  userId: string;
+  name: string;
+  title: string;
+  team: string | null;
+  timezone: string;
+  firstIn: string;
+  lastOut: string | null;
+  shiftCount: number;
+  minutes: number;
+  /** True when any part of the day was closed by the server rather than by the person. */
+  guessed: boolean;
+};
+
+export type AttendanceShift = {
+  date: string;
+  userId: string;
+  name: string;
+  checkedIn: string;
+  checkedOut: string | null;
+  minutes: number;
+  closedBy: "them" | "system" | "running";
+};
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const asIsoDate = (d: { year: number; month: number; day: number }) =>
+  `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
+
+const asClock = (instant: Date, zone: string) => {
+  const p = utcToZoned(instant, zone);
+  return `${String(Math.floor(p.minute / 60)).padStart(2, "0")}:${String(p.minute % 60).padStart(2, "0")}`;
+};
+
+/** A plain YYYY-MM-DD, or null if it is not one. */
+const parseDay = (value?: string) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split("-").map(Number) as [number, number, number] : null);
+
+export async function attendance(viewer: UserDoc, query: { from?: string; to?: string; user?: string }) {
+  const now = new Date();
+  const zone = viewer.timezone;
+
+  // Defaults to the week being lived in, which is what an admin opening this wants to see.
+  const todayParts = utcToZoned(now, zone);
+  const defaultWeek = localWeek(now, zone);
+  const fromParts = parseDay(query.from);
+  const toParts = parseDay(query.to);
+  const from = fromParts ? zonedToUtc(fromParts[0], fromParts[1], fromParts[2], 0, zone) : defaultWeek.start;
+  const to = toParts
+    ? zonedToUtc(toParts[0], toParts[1], toParts[2] + 1, 0, zone)
+    : zonedToUtc(todayParts.year, todayParts.month, todayParts.day + 1, 0, zone);
+
+  const people = await User.find({ active: true, ...STAFF, ...(query.user && isId(query.user) ? { _id: query.user } : {}) })
+    .sort({ name: 1 })
+    .select("name title timezone department")
+    .populate("department", "name")
+    .lean();
+
+  await closeAbandoned(people.map((p) => ({ id: String(p._id), timezone: p.timezone ?? "UTC" })), now);
+
+  const shifts = await Shift.find({
+    user: { $in: people.map((p) => p._id) },
+    startedAt: { $lt: to },
+    $or: [{ endedAt: null }, { endedAt: { $gt: from } }],
+  })
+    .sort({ startedAt: 1 })
+    .lean();
+
+  const byId = new Map(people.map((p) => [String(p._id), p]));
+  const days = new Map<string, AttendanceDay>();
+  const rows: AttendanceShift[] = [];
+
+  for (const s of shifts) {
+    const person = byId.get(String(s.user));
+    if (!person) continue;
+    const personZone = person.timezone ?? "UTC";
+    // The day a shift belongs to is the day it began, in the puncher's own clock. A shift
+    // that runs past midnight stays on the day somebody started work, which is the day
+    // they would name if asked.
+    const localStart = utcToZoned(s.startedAt, personZone);
+    const date = asIsoDate(localStart);
+    const minutes = minutesWithin(row(s), from, to, now);
+    const dept = person.department as unknown as { name: string } | null;
+
+    rows.push({
+      date,
+      userId: String(person._id),
+      name: person.name,
+      checkedIn: asClock(s.startedAt, personZone),
+      checkedOut: s.endedAt ? asClock(s.endedAt, personZone) : null,
+      minutes,
+      closedBy: !s.endedAt ? "running" : s.endedAutomatically ? "system" : "them",
+    });
+
+    const key = `${date}|${String(person._id)}`;
+    const existing = days.get(key);
+    if (existing) {
+      existing.lastOut = s.endedAt ? asClock(s.endedAt, personZone) : null;
+      existing.shiftCount += 1;
+      existing.minutes += minutes;
+      existing.guessed = existing.guessed || !!s.endedAutomatically;
+    } else {
+      days.set(key, {
+        date,
+        weekday: WEEKDAYS[localStart.dayOfWeek] ?? "",
+        userId: String(person._id),
+        name: person.name,
+        title: person.title,
+        team: dept?.name ?? null,
+        timezone: personZone,
+        firstIn: asClock(s.startedAt, personZone),
+        lastOut: s.endedAt ? asClock(s.endedAt, personZone) : null,
+        shiftCount: 1,
+        minutes,
+        guessed: !!s.endedAutomatically,
+      });
+    }
+  }
+
+  const sorted = [...days.values()].sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
+  const totals = people
+    .map((p) => ({
+      id: String(p._id),
+      name: p.name,
+      title: p.title,
+      minutes: sorted.filter((d) => d.userId === String(p._id)).reduce((sum, d) => sum + d.minutes, 0),
+      days: sorted.filter((d) => d.userId === String(p._id)).length,
+    }))
+    .sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
+
+  const dateOf = (instant: Date) => asIsoDate(utcToZoned(instant, zone));
+  return {
+    from: dateOf(from),
+    // `to` is the exclusive end of the range; the report is read as the last day in it.
+    to: dateOf(new Date(to.getTime() - 60_000)),
+    days: sorted,
+    shifts: rows.reverse(),
+    totals,
+    people: people.map((p) => ({ id: String(p._id), name: p.name })),
+  };
+}
+
+const hours = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
+
+/** The same report as the bytes of a spreadsheet. */
+export async function attendanceWorkbook(viewer: UserDoc, query: { from?: string; to?: string; user?: string }) {
+  const report = await attendance(viewer, query);
+  const closedBy = { them: "Checked out", system: "Closed by system", running: "Still checked in" } as const;
+
+  const workbook = buildWorkbook([
+    {
+      name: "By day",
+      columns: [
+        { header: "Date", width: 12 },
+        { header: "Day", width: 6 },
+        { header: "Person", width: 24 },
+        { header: "Job title", width: 22 },
+        { header: "Team", width: 18 },
+        { header: "Checked in", width: 11 },
+        { header: "Checked out", width: 12 },
+        { header: "Shifts", width: 7 },
+        { header: "Hours", width: 8 },
+        { header: "Note", width: 22 },
+      ],
+      rows: report.days.map((d) => [
+        d.date,
+        d.weekday,
+        d.name,
+        d.title,
+        d.team,
+        d.firstIn,
+        d.lastOut ?? "still checked in",
+        d.shiftCount,
+        hours(d.minutes),
+        d.guessed ? "End closed by system" : null,
+      ]),
+    },
+    {
+      name: "Every shift",
+      columns: [
+        { header: "Date", width: 12 },
+        { header: "Person", width: 24 },
+        { header: "Checked in", width: 11 },
+        { header: "Checked out", width: 12 },
+        { header: "Hours", width: 8 },
+        { header: "Closed by", width: 18 },
+      ],
+      rows: report.shifts.map((s) => [s.date, s.name, s.checkedIn, s.checkedOut ?? "", hours(s.minutes), closedBy[s.closedBy]]),
+    },
+    {
+      name: "Totals",
+      columns: [
+        { header: "Person", width: 24 },
+        { header: "Job title", width: 22 },
+        { header: "Days worked", width: 13 },
+        { header: "Hours", width: 8 },
+      ],
+      rows: report.totals.map((t) => [t.name, t.title, t.days, hours(t.minutes)]),
+    },
+  ]);
+
+  return { workbook, filename: `apex-attendance-${report.from}-to-${report.to}.xlsx` };
 }

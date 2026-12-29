@@ -147,6 +147,40 @@ export type Shift = {
   endedAutomatically: boolean;
 };
 
+/** One person's day on the attendance report. Times are in that person's own zone. */
+export type AttendanceDay = {
+  date: string;
+  weekday: string;
+  userId: string;
+  name: string;
+  title: string;
+  team: string | null;
+  timezone: string;
+  firstIn: string;
+  lastOut: string | null;
+  shiftCount: number;
+  minutes: number;
+  /** Some part of this day was closed by the server rather than by the person. */
+  guessed: boolean;
+};
+
+export type AttendanceReport = {
+  from: string;
+  to: string;
+  days: AttendanceDay[];
+  shifts: {
+    date: string;
+    userId: string;
+    name: string;
+    checkedIn: string;
+    checkedOut: string | null;
+    minutes: number;
+    closedBy: "them" | "system" | "running";
+  }[];
+  totals: { id: string; name: string; title: string; minutes: number; days: number }[];
+  people: { id: string; name: string }[];
+};
+
 /** Somebody's own clock: what is running now, and what the week adds up to. */
 export type MyShifts = {
   open: Shift | null;

@@ -69,8 +69,8 @@ export function AP_AppLayout() {
         counts={{ "/tasks": counts?.tasks ?? 0, "/admin/approvals": counts?.delivered ?? 0 }}
       />
       <div className="print-full lg:pl-64">
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-end gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
-          <div className="mr-auto ml-10 flex min-w-0 items-center gap-3 lg:ml-0">
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-end gap-1.5 border-b border-slate-200 bg-white/90 px-3 backdrop-blur sm:gap-3 sm:px-6">
+          <div className="mr-auto ml-10 flex min-w-0 shrink items-center gap-3 lg:ml-0">
             <AP_BackButton />
             <span className="hidden truncate text-xs text-slate-500 md:block">Your time zone: {zoneLabel(user.timezone)}</span>
           </div>

@@ -54,7 +54,7 @@ export default function WorkloadScreen() {
             description="Bars: meetings (teal), planned tasks (yellow, done part solid), free capacity (grey). Red means over capacity."
           />
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[860px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
                   <th className="px-5 py-2.5">Person</th>

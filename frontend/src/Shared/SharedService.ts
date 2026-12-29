@@ -27,6 +27,7 @@ import type {
   Lookups,
   MeetingFormOptions,
   MeetingResponse,
+  AttendanceReport,
   MyShifts,
   MyWeek,
   NotificationItem,
@@ -403,6 +404,21 @@ export const GetMyShifts = (week?: string | null) => get<MyShifts>(`/shifts/me${
 export const CheckIn = () => post<MyShifts>("/shifts/check-in", {});
 export const CheckOut = () => post<MyShifts>("/shifts/check-out", {});
 export const CorrectShift = (id: string, endedAt: string) => patch<MyShifts>(`/shifts/${id}`, { endedAt });
+
+/** Who was in and when (admins). `attendanceFileUrl` is a plain download link. */
+export const GetAttendance = (query: { from?: string; to?: string; user?: string }) =>
+  get<AttendanceReport>(`/shifts/report${attendanceQuery(query)}`);
+export const attendanceFileUrl = (query: { from?: string; to?: string; user?: string }) =>
+  `/api/shifts/report.xlsx${attendanceQuery(query)}`;
+
+function attendanceQuery({ from, to, user }: { from?: string; to?: string; user?: string }) {
+  const params = new URLSearchParams();
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  if (user) params.set("user", user);
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
 
 export const GetCounters = () => get<{ tasks: number; delivered: number }>("/counters");
 
