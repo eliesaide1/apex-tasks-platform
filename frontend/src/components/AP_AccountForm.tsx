@@ -43,9 +43,11 @@ export function AP_AccountForm({
 }) {
   const { labelOf } = useDeptCodes();
   const { users, departments, clients } = useLookups();
-  // Which client an account signs in for only exists on a Client account, so the field
-  // follows the role rather than sitting there confusing everyone else.
+  // Half of this form only means something for somebody who works here, so it follows the
+  // role rather than sitting there confusing everyone else: a client signs in for a client
+  // and nothing else — no team, nobody to report to, no week to have capacity in.
   const [role, setRole] = useState(values.role);
+  const isClient = role === "CLIENT";
   const zones = TIMEZONES.includes(values.timezone) ? TIMEZONES : [values.timezone, ...TIMEZONES];
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -75,7 +77,7 @@ export function AP_AccountForm({
               ))}
             </AP_Select>
           </AP_Field>
-          {role === "CLIENT" && (
+          {isClient && (
             <AP_Field label="Signs in for" hint="They see this client's requests, and nothing else in the portal.">
               <AP_Select name="client" defaultValue={values.client ?? ""} required>
                 <option value="" disabled>
@@ -91,28 +93,32 @@ export function AP_AccountForm({
               </AP_Select>
             </AP_Field>
           )}
-          <AP_Field label="Team">
-            <AP_Select name="department" defaultValue={values.department}>
-              <option value="">— No team</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {labelOf(d.name, d.id)}
-                </option>
-              ))}
-            </AP_Select>
-          </AP_Field>
-          <AP_Field label="Reports to">
-            <AP_Select name="manager" defaultValue={values.manager}>
-              <option value="">— Nobody (top of the chart)</option>
-              {users
-                .filter((p) => p.id !== userId)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.title}
-                  </option>
-                ))}
-            </AP_Select>
-          </AP_Field>
+          {!isClient && (
+            <>
+              <AP_Field label="Team">
+                <AP_Select name="department" defaultValue={values.department}>
+                  <option value="">— No team</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {labelOf(d.name, d.id)}
+                    </option>
+                  ))}
+                </AP_Select>
+              </AP_Field>
+              <AP_Field label="Reports to">
+                <AP_Select name="manager" defaultValue={values.manager}>
+                  <option value="">— Nobody (top of the chart)</option>
+                  {users
+                    .filter((p) => p.id !== userId)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {p.title}
+                      </option>
+                    ))}
+                </AP_Select>
+              </AP_Field>
+            </>
+          )}
           <AP_Field label="Time zone">
             <AP_Select name="timezone" defaultValue={values.timezone}>
               {zones.map((z) => (
@@ -122,9 +128,11 @@ export function AP_AccountForm({
               ))}
             </AP_Select>
           </AP_Field>
-          <AP_Field label="Weekly capacity (hours)">
-            <AP_Input name="weeklyCapacityHours" type="number" min={0} max={80} step={0.25} defaultValue={values.weeklyCapacityHours} />
-          </AP_Field>
+          {!isClient && (
+            <AP_Field label="Weekly capacity (hours)">
+              <AP_Input name="weeklyCapacityHours" type="number" min={0} max={80} step={0.25} defaultValue={values.weeklyCapacityHours} />
+            </AP_Field>
+          )}
         </div>
         {success && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 ring-1 ring-emerald-200">{success}</p>}
         <div className="flex gap-2">

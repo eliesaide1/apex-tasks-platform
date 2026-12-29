@@ -21,13 +21,29 @@ const accountSchema = z.object({
   department: zRef,
   manager: zRef,
   timezone: z.string().trim().min(1).refine(validZone, "Unknown time zone."),
-  weeklyCapacityHours: z.coerce.number().min(0).max(80),
+  // Defaulted rather than required: a client's form does not carry one, because a client
+  // holds no tasks for a week to have capacity in.
+  weeklyCapacityHours: z.coerce.number().min(0).max(80).default(0),
   // Only meaningful on a CLIENT account, where it is the whole of their access.
   client: zRef,
 }).refine((v) => v.role !== "CLIENT" || !!v.client, {
   message: "Choose which client this person signs in for.",
   path: ["client"],
 });
+
+/**
+ * The fields that only mean something for one kind of account.
+ *
+ * A client has no team, nobody to report to and no weekly capacity — they do not appear in
+ * the org chart and hold no tasks — so those are cleared here rather than trusted from the
+ * form. Staff lose the client link for the mirror of the same reason: a demoted-then-
+ * promoted account must not carry an outsider's access back in with it.
+ */
+function roleFields(data: { role: string; client?: string | null; department?: string | null; manager?: string | null }, weeklyCapacityHours: number) {
+  return data.role === "CLIENT"
+    ? { client: data.client ?? null, department: null, manager: null, weeklyCapacityMins: 0 }
+    : { client: null, weeklyCapacityMins: Math.round(weeklyCapacityHours * 60) };
+}
 
 /** Remaining active admins other than `userId`. */
 const otherActiveAdmins = (userId: string) => User.countDocuments({ role: "ADMIN", active: true, _id: { $ne: userId } });
@@ -76,8 +92,7 @@ export async function createUser(actor: UserDoc, input: unknown) {
   const password = generateTemporaryPassword();
   const user = await User.create({
     ...data,
-    client: data.role === "CLIENT" ? data.client : null,
-    weeklyCapacityMins: Math.round(weeklyCapacityHours * 60),
+    ...roleFields(data, weeklyCapacityHours),
     passwordHash: await hashPassword(password),
     mustChangePassword: true,
   });
@@ -108,9 +123,7 @@ export async function updateUser(actor: UserDoc, id: string, input: unknown) {
   }
 
   const roleChanged = user.role !== data.role;
-  // Dropped the moment the account stops being a client's, so a demoted-then-promoted
-  // account cannot carry an outsider's access back in with it.
-  Object.assign(user, data, { weeklyCapacityMins: Math.round(weeklyCapacityHours * 60), client: data.role === "CLIENT" ? data.client : null });
+  Object.assign(user, data, roleFields(data, weeklyCapacityHours));
   await user.save();
   await logActivity({
     actor: actor.id,
