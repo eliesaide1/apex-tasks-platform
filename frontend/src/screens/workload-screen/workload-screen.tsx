@@ -59,6 +59,7 @@ export default function WorkloadScreen() {
                 <tr className="border-b border-slate-100 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
                   <th className="px-5 py-2.5">Person</th>
                   <th className="px-3 py-2.5">Capacity</th>
+                  <th className="px-3 py-2.5">Clocked</th>
                   <th className="px-3 py-2.5">Meetings</th>
                   <th className="px-3 py-2.5">Planned tasks</th>
                   <th className="px-3 py-2.5">Remaining</th>
@@ -82,6 +83,10 @@ export default function WorkloadScreen() {
                         </Link>
                       </td>
                       <td className="px-3 py-3 text-slate-700">{r.capacityMins ? formatDuration(r.capacityMins) : "—"}</td>
+                      {/* What the week actually took, beside what it was declared to hold. */}
+                      <td className={cn("px-3 py-3 font-medium", r.workedMins ? "text-slate-800" : "text-slate-300")}>
+                        {r.workedMins ? formatDuration(r.workedMins) : "—"}
+                      </td>
                       <td className="px-3 py-3 text-slate-700">{formatDuration(r.meetingMins)}</td>
                       <td className="px-3 py-3 text-slate-700">
                         {formatDuration(r.plannedMins)}
@@ -107,7 +112,7 @@ export default function WorkloadScreen() {
       </AP_QueryState>
       <p className="mt-3 text-xs text-slate-500">
         Tasks count toward the week they are planned for, or the week they are due if no week is planned. Remaining time is a planning balance, not
-        verified work performed.
+        verified work performed. Clocked is the time between checking in and checking out, including a shift still running.
       </p>
     </div>
   );

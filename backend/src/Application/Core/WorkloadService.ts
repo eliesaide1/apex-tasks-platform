@@ -2,6 +2,7 @@ import { Meeting, Request, Task, User, type UserDoc, STAFF } from "../../Model";
 import { canSeeAllTasks } from "../Common/permissions";
 import { addDays, weekStartMonday } from "../Shared/time";
 import { parseDateInput } from "../Shared/format";
+import { weekMinutesByUser } from "../Schedule/ShiftService";
 
 // Mirrors "Weekly capacity after scheduled meetings" from the schedule PDF, but live:
 // capacity − meetings − planned task estimates for the selected week.
@@ -10,7 +11,10 @@ export async function getWorkload(user: UserDoc, week: string | null) {
   const weekStart = parsed ? weekStartMonday(parsed, "UTC") : weekStartMonday(new Date(), user.timezone);
   const weekEnd = addDays(weekStart, 7);
 
-  const [people, meetings, tasks] = await Promise.all([
+  // What the week was planned to hold, beside what it actually took: capacity is a
+  // declaration, and the clock is what happened.
+  const [worked, people, meetings, tasks] = await Promise.all([
+    weekMinutesByUser(user, weekStart),
     // Without full task access, people only see their own workload.
     User.find(canSeeAllTasks(user) ? { active: true, ...STAFF } : { _id: user._id }).populate("department", "name color order").select("name title avatarUrl weeklyCapacityMins department").lean(),
     Meeting.find({
@@ -50,6 +54,7 @@ export async function getWorkload(user: UserDoc, week: string | null) {
         department: dept ? { name: dept.name, color: dept.color } : null,
         deptOrder: dept?.order ?? 99,
         capacityMins: p.weeklyCapacityMins ?? 0,
+        workedMins: worked.get(id) ?? 0,
         meetingMins,
         plannedMins,
         doneMins,

@@ -27,6 +27,7 @@ import type {
   Lookups,
   MeetingFormOptions,
   MeetingResponse,
+  MyShifts,
   MyWeek,
   NotificationItem,
   OrgPerson,
@@ -397,6 +398,12 @@ export const ClientRequestFileUrl = (number: number, fileId: string) => apiUrl(`
 
 // ── Delivered work waiting to be tested (admins) ──
 /** What is waiting behind the sidebar links. */
+// ── Punching in and out ──
+export const GetMyShifts = (week?: string | null) => get<MyShifts>(`/shifts/me${week ? `?week=${week}` : ""}`);
+export const CheckIn = () => post<MyShifts>("/shifts/check-in", {});
+export const CheckOut = () => post<MyShifts>("/shifts/check-out", {});
+export const CorrectShift = (id: string, endedAt: string) => patch<MyShifts>(`/shifts/${id}`, { endedAt });
+
 export const GetCounters = () => get<{ tasks: number; delivered: number }>("/counters");
 
 export const GetApprovals = () => get<{ requests: TreeRequest[] }>("/delivered");

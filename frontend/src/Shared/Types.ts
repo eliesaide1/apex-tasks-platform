@@ -128,6 +128,8 @@ export type WorkloadRow = {
   title: string;
   avatarUrl: string | null;
   capacityMins: number;
+  /** Hours actually clocked this week, from check in to check out. */
+  workedMins: number;
   meetingMins: number;
   plannedMins: number;
   doneMins: number;
@@ -135,6 +137,28 @@ export type WorkloadRow = {
   remainingMins: number;
 };
 export type Workload = { weekStart: string; rows: WorkloadRow[] };
+
+/** One stretch of work. `endedAt` null means the clock is still running. */
+export type Shift = {
+  id: string;
+  startedAt: string;
+  endedAt: string | null;
+  /** The server closed this one because it was left open; the end is its guess. */
+  endedAutomatically: boolean;
+};
+
+/** Somebody's own clock: what is running now, and what the week adds up to. */
+export type MyShifts = {
+  open: Shift | null;
+  /** A recent shift the server had to close, until the person corrects or accepts it. */
+  guessed: Shift | null;
+  todayMinutes: number;
+  weekStart: string;
+  weekMinutes: number;
+  /** `date` is a plain YYYY-MM-DD in the person's own zone, not an instant. */
+  days: { date: string; minutes: number; today: boolean }[];
+  shifts: Shift[];
+};
 
 // ───────────────────────────── Tasks ─────────────────────────────
 

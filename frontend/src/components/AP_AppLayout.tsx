@@ -7,6 +7,7 @@ import { zoneLabel } from "@/Shared/time";
 import { allowed, useMe } from "@/hooks/useAuth";
 import { useLookups } from "@/hooks/useLookups";
 import { AP_BackButton } from "./AP_BackButton";
+import { AP_Punch } from "./AP_Punch";
 import { AP_Sidebar } from "./AP_Sidebar";
 import { AP_UserMenu } from "./AP_UserMenu";
 
@@ -73,6 +74,8 @@ export function AP_AppLayout() {
             <AP_BackButton />
             <span className="hidden truncate text-xs text-slate-500 md:block">Your time zone: {zoneLabel(user.timezone)}</span>
           </div>
+          {/* A client has no shift to be on, and nothing here to clock against. */}
+          {!isClient && <AP_Punch />}
           {!isClient && (
             <Link
               to="/notifications"

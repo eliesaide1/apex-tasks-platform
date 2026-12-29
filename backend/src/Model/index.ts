@@ -4,6 +4,7 @@ export { User, STAFF, type UserDoc } from "./User";
 export { Department } from "./Department";
 export { Availability } from "./Availability";
 export { Meeting } from "./Meeting";
+export { Shift } from "./Shift";
 export { Project } from "./Project";
 export { Client } from "./Client";
 export { Setting } from "./Setting";
