@@ -35,8 +35,8 @@ export async function getProfile(viewer: UserDoc, id: string) {
   const [reports, availability, openTasks, overdueTasks] = await Promise.all([
     User.find({ manager: person._id, active: true }).sort({ name: 1 }).select("name title avatarUrl"),
     Availability.find({ user: person._id }).sort({ dayOfWeek: 1, startMinute: 1 }),
-    Task.countDocuments({ assignee: person._id, status: { $ne: "DONE" } }),
-    Task.countDocuments({ assignee: person._id, status: { $ne: "DONE" }, dueDate: { $lt: now } }),
+    Task.countDocuments({ assignees: person._id, status: { $ne: "DONE" } }),
+    Task.countDocuments({ assignees: person._id, status: { $ne: "DONE" }, dueDate: { $lt: now } }),
   ]);
 
   return {

@@ -66,10 +66,10 @@ async function loadTask(id: string) {
 }
 
 /** Admins, whoever holds the task, and whoever raised it — see canAttachToTask. */
-const mayAttach = (user: UserDoc, task: { assignee?: unknown; createdBy?: unknown }) =>
-  canAttachToTask(user, { assignee: task.assignee as string | null, createdBy: task.createdBy as string | null });
+const mayAttach = (user: UserDoc, task: { assignees?: unknown; createdBy?: unknown }) =>
+  canAttachToTask(user, { assignees: task.assignees, createdBy: task.createdBy as string | null });
 
-function assertCanAttach(user: UserDoc, task: { assignee?: unknown; createdBy?: unknown }) {
+function assertCanAttach(user: UserDoc, task: { assignees?: unknown; createdBy?: unknown }) {
   if (!mayAttach(user, task)) throw forbidden("You can only attach files to tasks you hold or raised.");
 }
 

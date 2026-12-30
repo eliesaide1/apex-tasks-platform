@@ -4,6 +4,7 @@ import { cn, formatShortDate } from "@/Shared/format";
 import type { TreeRequest } from "@/Shared/Types";
 import { useBackHere } from "@/hooks/useBack";
 import { AP_Avatar } from "./AP_Avatar";
+import { AP_People } from "./AP_People";
 import { AP_Chevron } from "./AP_Chevron";
 import { AP_RequestApproval } from "./AP_RequestApproval";
 import { AP_RequestPhases } from "./AP_RequestPhases";
@@ -88,12 +89,7 @@ export function AP_RequestTreeNode({
                   </span>
                 )}
                 <AP_TaskStatusBadge status={t.status} />
-                {t.assignee && (
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                    <AP_Avatar name={t.assignee.name} src={t.assignee.avatarUrl} size={18} />
-                    {t.assignee.name}
-                  </span>
-                )}
+                <AP_People people={t.assignees} size={18} className="text-xs text-slate-500" empty={null} />
                 {t.dueDate && <span className="text-xs text-slate-500">due {formatShortDate(t.dueDate)}</span>}
               </li>
             ))}

@@ -15,7 +15,7 @@ export async function getDashboard(user: UserDoc) {
   // Outside the admins, only tasks in the user's own department's projects.
   const inVisible = await visibleRequestFilter(user);
   const [myTasks, meetings, announcements, activity, team] = await Promise.all([
-    Task.find({ ...(inVisible ? { request: inVisible } : {}), assignee: user._id, status: { $ne: "DONE" } })
+    Task.find({ ...(inVisible ? { request: inVisible } : {}), assignees: user._id, status: { $ne: "DONE" } })
       .populate({ path: "request", select: "number title priority project", populate: { path: "project", select: "code color" } })
       .sort({ dueDate: 1, createdAt: 1 })
       .lean({ virtuals: false }),
@@ -104,10 +104,10 @@ export async function getDashboard(user: UserDoc) {
 async function teamOverview(now: Date) {
   const [people, open] = await Promise.all([
     User.find({ active: true, ...STAFF }).sort({ name: 1 }).select("name title avatarUrl").lean(),
-    Task.find({ status: { $ne: "DONE" }, assignee: { $ne: null } }).select("assignee status dueDate").lean(),
+    Task.find({ status: { $ne: "DONE" }, assignees: { $ne: [] } }).select("assignees status dueDate").lean(),
   ]);
   return people.map((p) => {
-    const mine = open.filter((t) => String(t.assignee) === String(p._id));
+    const mine = open.filter((t) => (t.assignees ?? []).some((a) => String(a) === String(p._id)));
     return {
       id: String(p._id),
       name: p.name,
@@ -138,7 +138,7 @@ export async function counters(user: UserDoc) {
   } else {
     // Theirs is anything they own, raised, or hold a task on — the same three
     // connections that let them open a request at all.
-    const holding = await Task.find({ assignee: user._id }).distinct("request");
+    const holding = await Task.find({ assignees: user._id }).distinct("request");
     tasks = await RequestModel.countDocuments({
       ...live,
       $or: [{ owner: user._id }, { createdBy: user._id }, { _id: { $in: holding } }],

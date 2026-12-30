@@ -115,16 +115,17 @@ export async function mailTaskApproved(opts: {
   task: TaskLike;
   request: RequestLike;
   approver: { name: string };
-  assigneeId: Ref;
+  /** Everybody on the task — a shared task is news to all of them. */
+  assigneeIds: Ref[];
 }) {
-  const to = await recipients([opts.assigneeId]);
+  const to = await recipients(opts.assigneeIds);
   if (!to.length) return;
   await sendMail({
     to: to.map((r) => r.email),
     subject: `New task for you: ${opts.task.title}`,
     blocks: {
       heading: "A new task is yours",
-      intro: `${opts.approver.name} approved a task that has been assigned to you.`,
+      intro: `${opts.approver.name} approved a task that has been assigned to you${to.length > 1 ? ` and ${to.length - 1} other${to.length > 2 ? "s" : ""}` : ""}.`,
       facts: taskFacts(opts.task, opts.request),
       action: open(opts.request, "Open the task"),
       note: "It is now on your week and counts towards your workload.",

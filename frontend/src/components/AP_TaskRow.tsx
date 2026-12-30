@@ -8,6 +8,7 @@ import { useApiMutation } from "@/hooks/useApiMutation";
 import { useQueryClient } from "@tanstack/react-query";
 import { TASK_KEYS } from "@/hooks/useTasks";
 import { AP_AssigneeSelect } from "./AP_AssigneeSelect";
+import { AP_People } from "./AP_People";
 import { AP_Avatar } from "./AP_Avatar";
 import { AP_Button } from "./AP_Button";
 import { AP_StatusSelect } from "./AP_StatusSelect";
@@ -34,9 +35,12 @@ export function AP_TaskRow({
   const quickAssign = canAssign && !t.canManage && team.length > 0;
   // A task held by someone outside the project's team still has to show who holds it,
   // or the picker renders blank and reads as unassigned.
-  const assignable = t.assignee && !team.some((p) => p.id === t.assignee!.id)
-    ? [{ ...t.assignee, title: t.assignee.title ?? "" }, ...team]
-    : team;
+  // Somebody on the task but outside the project's team still has to appear in the
+  // picker, or they read as not picked and the first save quietly drops them.
+  const assignable = [
+    ...t.assignees.filter((a) => !team.some((p) => p.id === a.id)).map((a) => ({ ...a, title: a.title ?? "" })),
+    ...team,
+  ];
   const [editing, setEditing] = useState(false);
   const update = useApiMutation((body: Record<string, unknown>) => UpdateTask(t.id, body), {
     invalidate: [...TASK_KEYS],
@@ -64,15 +68,12 @@ export function AP_TaskRow({
               </span>
             )}
             <span>{t.kind}</span>
+            {/* Three names before faces start standing in for them: this is the row a
+                task is actually read on. */}
             {quickAssign ? (
-              <AP_AssigneeSelect taskId={t.id} current={t.assignee?.id ?? null} team={assignable} />
-            ) : t.assignee ? (
-              <span className="inline-flex items-center gap-1">
-                <AP_Avatar name={t.assignee.name} src={t.assignee.avatarUrl} size={16} />
-                {t.assignee.name}
-              </span>
+              <AP_AssigneeSelect taskId={t.id} current={t.assignees} team={assignable} />
             ) : (
-              <span className="italic">Unassigned</span>
+              <AP_People people={t.assignees} size={16} show={3} />
             )}
             {t.estimateMins != null && <span>{hours(t.estimateMins)} h</span>}
             {t.dueDate && <span>due {formatShortDate(t.dueDate)}</span>}

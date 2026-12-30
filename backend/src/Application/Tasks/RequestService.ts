@@ -71,7 +71,7 @@ export async function requestAccess(
   if (canSeeAllTasks(user)) return { full: true };
   if (sameId(idOf(r.owner), user.id) || sameId(idOf(r.createdBy), user.id))
     return { full: true };
-  if (await Task.exists({ request: r._id, assignee: user.id }))
+  if (await Task.exists({ request: r._id, assignees: user.id }))
     return { full: false };
   // Naming somebody in a comment is an invitation: the email it sends links straight
   // here, so without this the link would answer 404 to the person it was sent to.
@@ -131,7 +131,7 @@ export async function listTree(
   // thing it changed, and the wrong one.
   let personFilter: Lean | null = null;
   if (personId) {
-    const requestIds = await Task.distinct("request", { assignee: personId });
+    const requestIds = await Task.distinct("request", { assignees: personId });
     personFilter = {
       $or: [
         { owner: personId },
@@ -199,8 +199,8 @@ export async function listTree(
     ...visibleTaskFilter(user),
   })
     .sort({ order: 1, createdAt: 1 })
-    .select("title status dueDate assignee department request order")
-    .populate("assignee", "name avatarUrl")
+    .select("title status dueDate assignees department request order")
+    .populate("assignees", "name avatarUrl")
     .populate("department", "name color")
     .lean();
   const byRequest = new Map<string, Lean[]>();
@@ -221,7 +221,7 @@ export async function listTree(
         sameId(idOf(r.owner), personId) ||
         (!seeAll && sameId(idOf(r.createdBy), user.id));
       if (personId && !full)
-        rt = rt.filter((t) => sameId(idOf(t.assignee), personId));
+        rt = rt.filter((t) => ((t.assignees as unknown[]) ?? []).some((a) => sameId(idOf(a), personId)));
       return {
         ...serializeRequest(r, user),
         tasks: rt.map((t) => ({
@@ -229,7 +229,7 @@ export async function listTree(
           title: t.title,
           status: t.status,
           dueDate: t.dueDate ?? null,
-          assignee: userLite(t.assignee),
+          assignees: ((t.assignees as Parameters<typeof userLite>[0][]) ?? []).map(userLite).filter(Boolean),
           department: deptLite(t.department),
         })),
       };
@@ -259,7 +259,7 @@ export async function createRequest(user: UserDoc, input: unknown) {
   await assertRefs({
     project: body.project,
     client: body.client,
-    assignees: body.tasks.map((t) => t.assignee),
+    assignees: body.tasks.flatMap((t) => t.assignees),
   });
   // The project's department manager owns the request, and is who an unassigned task
   // falls to. Who may *hold* a task is not a function of the project, though: raising a
@@ -285,7 +285,8 @@ export async function createRequest(user: UserDoc, input: unknown) {
   const created = await Task.insertMany(
     tasks.map((t, i) => ({
       ...taskFields(t),
-      assignee: t.assignee ?? team.lead?.id ?? null,
+      // Nobody named means the project's lead, so a task is never raised into thin air.
+      assignees: t.assignees.length ? t.assignees : team.lead?.id ? [team.lead.id] : [],
       request: request._id,
       order: i,
       createdBy: user.id,
@@ -330,20 +331,22 @@ export async function createRequest(user: UserDoc, input: unknown) {
       link,
     });
     for (const t of created) {
-      await notify({
-        user: t.assignee,
-        actor: user.id,
-        title: `New task assigned: ${t.title}`,
-        body: `#${number} ${request.title}`,
-        link,
-      });
+      for (const person of t.assignees ?? []) {
+        await notify({
+          user: person,
+          actor: user.id,
+          title: `New task assigned: ${t.title}`,
+          body: `#${number} ${request.title}`,
+          link,
+        });
+      }
     }
     // It opened without an approval step, so nothing later will tell the assignees. One
     // email each, however many of the request's tasks landed on them.
     await mailTasksAssigned({
       request,
       author: user,
-      tasks: created.map((t) => ({ task: t, assigneeId: t.assignee })),
+      tasks: created.flatMap((t) => (t.assignees ?? []).map((person) => ({ task: t, assigneeId: person }))),
     });
     // And the approvers who were skipped are told, because a request that opens without
     // approval is the one somebody else most needs to know opened.
@@ -389,7 +392,7 @@ export async function getRequest(user: UserDoc, numberParam: string) {
       .lean(),
     Task.find({ request: found._id, ...visibleTaskFilter(user) })
       .sort({ order: 1, createdAt: 1 })
-      .populate("assignee", "name avatarUrl")
+      .populate("assignees", "name avatarUrl")
       .populate("department", "name color")
       .lean(),
     Comment.find({ request: found._id })
@@ -405,7 +408,7 @@ export async function getRequest(user: UserDoc, numberParam: string) {
   // Assignees without full access only see their own tasks and their own task history.
   const tasks = full
     ? allTasks
-    : allTasks.filter((t) => sameId(idOf(t.assignee), user.id));
+    : allTasks.filter((t) => ((t.assignees as unknown[]) ?? []).some((a) => sameId(idOf(a), user.id)));
   const activity = full
     ? allActivity
     : allActivity.filter(
@@ -658,8 +661,8 @@ export async function addComment(
       "approval.status": "APPROVED",
     })
       .sort({ order: 1 })
-      .select("title status assignee")
-      .populate("assignee", "name")
+      .select("title status assignees")
+      .populate("assignees", "name")
       .lean();
     await mailMentioned({
       request: r,
@@ -670,7 +673,7 @@ export async function addComment(
         status:
           TASK_STATUS_LABELS[t.status as keyof typeof TASK_STATUS_LABELS] ??
           t.status,
-        assignee: (t.assignee as Lean | null)?.name ?? null,
+        assignee: ((t.assignees as Lean[] | null) ?? []).map((a) => a?.name).filter(Boolean).join(", ") || null,
       })),
       userIds: reachable,
     });
@@ -709,8 +712,8 @@ export async function listAwaitingSignOff(user: UserDoc) {
     request: { $in: requests.map((r) => r._id) },
   })
     .sort({ order: 1, createdAt: 1 })
-    .select("title status dueDate assignee department request order")
-    .populate("assignee", "name avatarUrl")
+    .select("title status dueDate assignees department request order")
+    .populate("assignees", "name avatarUrl")
     .populate("department", "name color")
     .lean();
   const byRequest = new Map<string, Lean[]>();
@@ -728,7 +731,7 @@ export async function listAwaitingSignOff(user: UserDoc) {
         title: t.title as string,
         status: t.status as string,
         dueDate: (t.dueDate as Date) ?? null,
-        assignee: userLite(t.assignee),
+        assignees: ((t.assignees as Parameters<typeof userLite>[0][]) ?? []).map(userLite).filter(Boolean),
         department: deptLite(t.department),
       })),
     })),

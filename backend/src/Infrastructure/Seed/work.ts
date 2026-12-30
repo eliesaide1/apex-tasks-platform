@@ -216,8 +216,10 @@ export async function seedWork(p: People) {
     });
     firstId ??= created._id;
     await Task.insertMany(
-      tasks.map((task, i) => ({
+      tasks.map(({ assignee, ...task }, i) => ({
         ...task,
+        // The sample data names one person per task; the field is a list now.
+        assignees: assignee ? [assignee] : [],
         request: created._id,
         order: i,
         createdBy: r.createdBy,

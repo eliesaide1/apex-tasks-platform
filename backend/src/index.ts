@@ -1,10 +1,12 @@
 import { config } from "./Infrastructure/Config/config";
 import { connectDb } from "./Infrastructure/Database/database";
+import { runMigrations } from "./Infrastructure/Database/migrations";
 import { createApp } from "./Controller/app";
 import { settleEveryone } from "./Application/Schedule/ShiftService";
 
 const conn = await connectDb();
 console.log(`MongoDB connected: ${conn.host}:${conn.port}/${conn.name}`);
+await runMigrations();
 
 createApp().listen(config.port, () => {
   console.log(`Apex Tasks API listening on http://localhost:${config.port} (${config.env})`);

@@ -28,8 +28,12 @@ export const canSeeAllTasks = (u: Who) => isAdmin(u);
 export const canManageTasks = (u: Who) => isAdmin(u);
 
 /** Status updates: admins, or the person the task is assigned to. */
-export function canEditTask(u: Who, task: { assignee?: Ref }) {
-  return canManageTasks(u) || sameId(task.assignee, idOf(u));
+/** True when any of `people` is this person. A task is theirs if their name is on it. */
+const among = (people: unknown, u: Who) =>
+  ((people as Ref[] | undefined) ?? []).some((person) => sameId(person, idOf(u)));
+
+export function canEditTask(u: Who, task: { assignees?: unknown }) {
+  return canManageTasks(u) || among(task.assignees, u);
 }
 
 /**
@@ -44,8 +48,8 @@ export function canEditTask(u: Who, task: { assignee?: Ref }) {
  * Deliberately not canEditTask: the author may hand over the material, not move the work
  * forward. Changing a task's status stays with the person holding it and the admins.
  */
-export function canAttachToTask(u: Who, task: { assignee?: Ref; createdBy?: Ref }) {
-  return canManageTasks(u) || sameId(task.assignee, idOf(u)) || sameId(task.createdBy, idOf(u));
+export function canAttachToTask(u: Who, task: { assignees?: unknown; createdBy?: Ref }) {
+  return canManageTasks(u) || among(task.assignees, u) || sameId(task.createdBy, idOf(u));
 }
 
 /** Editing a request (fields, status, adding tasks, deleting) is admin-only. */

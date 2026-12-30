@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { Comment, Department, Request, Task, User, type UserDoc } from "../../Model";
 import { badRequest, forbidden, notFound } from "../Common/errors";
-import { parse, zId } from "../Common/validation";
+import { parse, zIdList } from "../Common/validation";
 import { canEditRequest, canEditTask, canManageTasks, sameId } from "../Common/permissions";
 import { logActivity, notify } from "../Common/activity";
 import { mailTaskApproved, mailTaskRaised, mailTaskRejected, mailTaskStatusChanged, mailTasksAssigned } from "../Common/mail";
@@ -31,7 +31,7 @@ import { dropAttachments } from "./AttachmentCleanup";
 export async function addTask(user: UserDoc, numberParam: string, input: unknown) {
   const r = await findRequest(numberParam);
   const body = parse(taskInput, input);
-  await assertRefs({ assignees: [body.assignee] });
+  await assertRefs({ assignees: body.assignees });
   const team = await getProjectTeam(String(r.project));
 
   // One task per named department, each going to that department's lead; otherwise the
@@ -45,16 +45,19 @@ export async function addTask(user: UserDoc, numberParam: string, input: unknown
   }
   const departments = wanted.length ? await Department.find({ _id: { $in: wanted } }).sort({ order: 1, name: 1 }).select("name lead").lean() : [];
   if (departments.length !== wanted.length) throw badRequest("Choose valid departments.");
+  // A department's copy goes to its lead; a single task goes to everybody named on it,
+  // falling back to the project's lead so a task is never raised into thin air.
+  const fallback = team.lead?.id ? [team.lead.id] : [];
   const parts = departments.length
-    ? departments.map((d) => ({ department: String(d._id), name: d.name, assignee: d.lead ? String(d.lead) : null }))
-    : [{ department: null, name: null, assignee: body.assignee ?? team.lead?.id ?? null }];
+    ? departments.map((d) => ({ department: String(d._id), name: d.name, assignees: d.lead ? [String(d.lead)] : [] }))
+    : [{ department: null, name: null, assignees: body.assignees.length ? body.assignees : fallback }];
 
   const approved = !!user.skipsTaskApproval;
   const count = await Task.countDocuments({ request: r._id });
   const created = await Task.insertMany(
     parts.map((p, i) => ({
       ...taskFields(body),
-      assignee: p.assignee,
+      assignees: p.assignees,
       department: p.department,
       request: r._id,
       order: count + i,
@@ -76,25 +79,35 @@ export async function addTask(user: UserDoc, numberParam: string, input: unknown
 
   if (approved) {
     for (const t of created) {
-      await notify({ user: t.assignee, actor: user.id, title: `New task assigned: ${t.title}`, body: `#${r.number} ${r.title}`, link });
+      for (const person of t.assignees ?? []) {
+        await notify({ user: person, actor: user.id, title: `New task assigned: ${t.title}`, body: `#${r.number} ${r.title}`, link });
+      }
     }
     // Posted on the way in, so there is no approval step coming to carry the news: the
-    // people it landed on are told now or never.
-    await mailTasksAssigned({ request: r, author: user, tasks: created.map((t) => ({ task: t, assigneeId: t.assignee })) });
+    // people it landed on are told now or never. One entry per person per task, so a task
+    // shared by three is three people hearing about it rather than one.
+    await mailTasksAssigned({
+      request: r,
+      author: user,
+      tasks: created.flatMap((t) => (t.assignees ?? []).map((person) => ({ task: t, assigneeId: person }))),
+    });
   } else {
     // The assignees are told nothing yet; it goes to whoever approves tasks.
     for (const a of await User.find({ active: true, canApproveTasks: true, _id: { $ne: user.id } }).select("_id").lean()) {
       await notify({ user: a._id, actor: user.id, title: `Approve task: ${body.title}`, body: `#${r.number} ${r.title}`, link });
     }
     // One email covering the whole fan-out, not one per department.
-    const people = await User.find({ _id: { $in: created.map((t) => t.assignee).filter(Boolean) } }).select("name").lean();
+    const people = await User.find({ _id: { $in: created.flatMap((t) => t.assignees ?? []) } }).select("name").lean();
     const nameOf = new Map(people.map((u) => [String(u._id), u.name]));
     await mailTaskRaised({
       task: body,
       request: r,
       author: user,
       authorId: user.id,
-      parts: created.map((t, i) => ({ department: parts[i]!.name, assigneeName: t.assignee ? (nameOf.get(String(t.assignee)) ?? null) : null })),
+      parts: created.map((t, i) => ({
+        department: parts[i]!.name,
+        assigneeName: (t.assignees ?? []).map((a) => nameOf.get(String(a))).filter(Boolean).join(", ") || null,
+      })),
     });
   }
   // The first id keeps single-task callers working; `tasks` is what a fan-out needs.
@@ -119,10 +132,12 @@ export async function approveTask(user: UserDoc, id: string) {
 
   const link = `/tasks/${request.number}`;
   await logActivity({ actor: user.id, entity: "Task", entityId: task.id, action: "status", summary: `approved task "${task.title}" on #${request.number}`, link });
-  // Only now does the assignee hear about it — in the app and by email.
-  await notify({ user: task.assignee, actor: user.id, title: `New task assigned: ${task.title}`, body: `#${request.number} ${request.title}`, link });
+  // Only now do the people on it hear about it — in the app and by email.
+  for (const person of task.assignees ?? []) {
+    await notify({ user: person, actor: user.id, title: `New task assigned: ${task.title}`, body: `#${request.number} ${request.title}`, link });
+  }
   await notify({ user: task.createdBy, actor: user.id, title: `Your task was approved: ${task.title}`, link });
-  await mailTaskApproved({ task, request, approver: user, assigneeId: task.assignee });
+  await mailTaskApproved({ task, request, approver: user, assigneeIds: task.assignees ?? [] });
   return { ok: true };
 }
 
@@ -162,19 +177,45 @@ export async function updateTask(user: UserDoc, id: string, input: unknown) {
   const { task, request } = await findTask(id);
   if (!canManageTasks(user)) throw forbidden("Only an admin can edit tasks.");
   const body = parse(taskInput, input);
-  await assertRefs({ assignees: [body.assignee] });
+  await assertRefs({ assignees: body.assignees });
   // No project-team check. addTask has never had one — a task may be raised for anyone,
   // in any department — and keeping one here meant an existing cross-department task
-  // could not be saved at all: editing its due date was refused because of its assignee.
+  // could not be saved at all: editing its due date was refused because of its people.
 
-  const previousAssignee = idOf(task.assignee);
+  const before = (task.assignees ?? []).map(String);
   task.set(taskFields(body));
   await task.save();
   const link = `/tasks/${request.number}`;
   await logActivity({ actor: user.id, entity: "Task", entityId: task.id, action: "updated", summary: `updated task "${task.title}" on #${request.number}`, link });
-  if (body.assignee && !sameId(body.assignee, previousAssignee)) {
-    await notify({ user: body.assignee, actor: user.id, title: `Task assigned to you: ${task.title}`, body: `#${request.number} ${request.title}`, link });
+  // Only whoever is new to it: everybody already on the task has heard this once, and a
+  // notice for a due-date change that says "assigned to you" is a notice people learn to
+  // ignore.
+  await announceNewPeople(user, task, request, before);
+}
+
+/**
+ * Tell whoever has just been put on a task, and nobody else.
+ *
+ * The same two sentences in the app and by email, because an assignment that only exists
+ * as a bell nobody clicked is an assignment nobody knows about.
+ */
+async function announceNewPeople(
+  user: UserDoc,
+  task: { id?: string; title: string; assignees?: unknown[] },
+  request: { number: number; title: string },
+  before: string[],
+) {
+  const added = (task.assignees ?? []).map(String).filter((id) => !before.includes(id) && !sameId(id, user.id));
+  if (!added.length) return;
+  const link = `/tasks/${request.number}`;
+  for (const person of added) {
+    await notify({ user: person, actor: user.id, title: `Task assigned to you: ${task.title}`, body: `#${request.number} ${request.title}`, link });
   }
+  await mailTasksAssigned({
+    request,
+    author: user,
+    tasks: added.map((person) => ({ task, assigneeId: person })),
+  });
 }
 
 export async function setTaskStatus(user: UserDoc, id: string, input: unknown) {
@@ -221,14 +262,27 @@ export async function assignTask(user: UserDoc, id: string, input: unknown) {
   if (!canManageTasks(user) && !sameId(idOf(request.owner), user.id)) {
     throw forbidden("Only the request's owner (the department manager) or an admin can reassign this task.");
   }
-  const { assignee } = parse(z.object({ assignee: zId }), input);
+  const { assignees } = parse(z.object({ assignees: zIdList }), input);
+  await assertRefs({ assignees });
   // Same reasoning as updateTask: who may hold a task is not a function of the project.
-  if (sameId(idOf(task.assignee), assignee)) return { ok: true };
+  const before = (task.assignees ?? []).map(String);
+  const wanted = [...new Set(assignees)];
+  if (before.length === wanted.length && wanted.every((id) => before.includes(id))) return { ok: true };
 
-  task.assignee = assignee as unknown as typeof task.assignee;
+  task.assignees = wanted as unknown as typeof task.assignees;
   await task.save();
   const link = `/tasks/${request.number}`;
-  await logActivity({ actor: user.id, entity: "Task", entityId: task.id, action: "assigned", summary: `assigned "${task.title}" on #${request.number}`, link });
-  await notify({ user: assignee, actor: user.id, title: `Task assigned to you: ${task.title}`, body: `#${request.number} ${request.title}`, link });
+  const names = await User.find({ _id: { $in: wanted } }).select("name").lean();
+  await logActivity({
+    actor: user.id,
+    entity: "Task",
+    entityId: task.id,
+    action: "assigned",
+    summary: names.length
+      ? `assigned "${task.title}" on #${request.number} to ${names.map((n) => n.name).join(", ")}`
+      : `took everybody off "${task.title}" on #${request.number}`,
+    link,
+  });
+  await announceNewPeople(user, task, request, before);
   return { ok: true };
 }

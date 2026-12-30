@@ -16,6 +16,7 @@ import { AP_Input } from "@/components/AP_Input";
 import { AP_LinkButton } from "@/components/AP_LinkButton";
 import { AP_OwnerField } from "@/components/AP_OwnerField";
 import { AP_PageHeader } from "@/components/AP_PageHeader";
+import { AP_PeoplePicker } from "@/components/AP_PeoplePicker";
 import { AP_Select } from "@/components/AP_Select";
 import { AP_Textarea } from "@/components/AP_Textarea";
 import { personWithTitle } from "@/Shared/SharedFunctions";
@@ -54,6 +55,10 @@ export default function NewRequestScreen() {
   });
   // Which rows actually produced a task, in order — set at submit time.
   const submittedRows = useRef<number[]>([]);
+  // Who is on each task row. A row nobody has touched is not in here at all, so it keeps
+  // following the project's lead as the project changes; one that has been touched holds
+  // what was chosen.
+  const [assignees, setAssignees] = useState<Record<number, string[]>>({});
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -65,7 +70,7 @@ export default function NewRequestScreen() {
       .map((key) => ({
         title: get(`t${key}_title`).trim(),
         kind: get(`t${key}_kind`) || "General",
-        assignee: get(`t${key}_assignee`),
+        assignees: fd.getAll(`t${key}_assignees`).map(String),
         estimateHours: get(`t${key}_estimate`),
         dueDate: get(`t${key}_due`),
         plannedWeek: get(`t${key}_week`),
@@ -194,24 +199,17 @@ export default function NewRequestScreen() {
                       </AP_Select>
                     </AP_Field>
                     <AP_Field
-                      label="Assignee"
-                      className="sm:col-span-2"
-                      hint={lead ? `Defaults to ${lead.name}` : undefined}
+                      group
+                      label="Who is on it"
+                      className="sm:col-span-6"
                     >
-                      <AP_Select
-                        key={`${projectId}-${lead?.id ?? "none"}`}
-                        name={`t${key}_assignee`}
-                        defaultValue={lead?.id ?? ""}
+                      <AP_PeoplePicker
+                        name={`t${key}_assignees`}
+                        people={users}
+                        value={assignees[key] ?? (lead ? [lead.id] : [])}
+                        onChange={(ids) => setAssignees((prev) => ({ ...prev, [key]: ids }))}
                         disabled={!projectId || team.isLoading}
-                      >
-                        {!projectId && <option value="">Choose a project first</option>}
-                        <option value="">Unassigned</option>
-                        {users.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {personWithTitle(p)}
-                          </option>
-                        ))}
-                      </AP_Select>
+                      />
                     </AP_Field>
                     <AP_Field label="Estimate (h)" className="sm:col-span-2">
                       <AP_Input name={`t${key}_estimate`} type="number" min={0} step={0.25} />

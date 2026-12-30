@@ -291,7 +291,7 @@ export type RequestSummary = {
 };
 
 export type TreeRequest = RequestSummary & {
-  tasks: { id: string; title: string; status: string; dueDate: string | null; assignee: UserLite | null; department: DeptLite | null }[];
+  tasks: { id: string; title: string; status: string; dueDate: string | null; assignees: UserLite[]; department: DeptLite | null }[];
 };
 export type TaskTree = { scope?: "all" | "mine"; waitingInfo: number; waitingPrereq: number; requests: TreeRequest[] };
 
@@ -316,13 +316,14 @@ export type TaskItem = {
   order: number;
   completedAt: string | null;
   createdAt: string;
-  assignee: UserLite | null;
+  /** Everybody on the task. Shared work keeps one task rather than a copy each. */
+  assignees: UserLite[];
   department: DeptLite | null;
   approval: TaskApproval;
   attachments: Attachment[];
   canEdit: boolean; // may change the status
   canManage?: boolean; // may edit details / delete (admins only)
-  canAttach: boolean; // may add and open files: admins, the assignee, whoever raised it
+  canAttach: boolean; // may add and open files: admins, anyone on it, whoever raised it
 };
 
 /** One file attached to a task. The bytes live in object storage, not in MongoDB. */
@@ -639,7 +640,7 @@ export type CompletedTask = {
   dueDate: string | null;
   /** null when the task had no due date */
   onTime: boolean | null;
-  assignee: { id: string; name: string; avatarUrl: string | null; title: string } | null;
+  assignees: { id: string; name: string; avatarUrl: string | null; title: string }[];
   request: { number: number; title: string; project: { id: string; code: string; name: string; color: string } } | null;
 };
 
@@ -711,7 +712,7 @@ export type CompletedReport = {
   estimateMins: number;
   onTime: number;
   late: number;
-  byPerson: { person: CompletedTask["assignee"]; count: number; estimateMins: number; onTime: number; late: number }[];
+  byPerson: { person: CompletedTask["assignees"][number] | null; count: number; estimateMins: number; onTime: number; late: number }[];
   byProject: { project: NonNullable<CompletedTask["request"]>["project"]; count: number; estimateMins: number }[];
   tasks: CompletedTask[];
 };

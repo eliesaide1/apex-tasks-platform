@@ -27,7 +27,7 @@ function downloadCsv(report: CompletedReport) {
     t.kind,
     t.request ? `#${t.request.number} ${t.request.title}` : "",
     t.request?.project.name ?? "",
-    t.assignee?.name ?? "Unassigned",
+    t.assignees.map((a) => a.name).join(", ") || "Unassigned",
     t.dueDate ? t.dueDate.slice(0, 10) : "",
     t.onTime === null ? "" : t.onTime ? "Yes" : "No",
     t.estimateMins != null ? hours(t.estimateMins) : "",

@@ -22,6 +22,22 @@ export const zRef = z
   .union([zId, z.literal(""), z.null()])
   .optional()
   .transform((v) => (v ? v : null));
+/**
+ * A list of ids, from a form that may send one, several or none.
+ *
+ * A browser posting a single checked box sends a string rather than an array, and an
+ * untouched group sends nothing at all — so all three shapes arrive here and all three
+ * mean a list. Blanks are dropped and duplicates collapsed: picking the same person twice
+ * is a slip, not a request to tell them twice.
+ */
+export const zIdList = z
+  .union([z.array(z.union([zId, z.literal("")])), zId, z.literal(""), z.null()])
+  .optional()
+  .transform((v) => {
+    const many = Array.isArray(v) ? v : v ? [v] : [];
+    return [...new Set(many.filter((id): id is string => !!id))];
+  });
+
 /** Optional text: trims; "" -> null. */
 export const zText = (max = 5000) =>
   z

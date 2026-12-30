@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { Request } from "../../Model";
 import { notFound } from "../Common/errors";
-import { zDate, zId, zRef, zText } from "../Common/validation";
+import { zDate, zId, zIdList, zRef, zText } from "../Common/validation";
 import { canAttachToTask, canEditRequest, canEditTask, canManageTasks } from "../Common/permissions";
 import { PRIORITIES, REQUEST_TYPES } from "../Shared/constants";
 
@@ -48,7 +48,7 @@ export const taskInput = z.object({
     .transform((v) => v.replace(/\s+/g, " ").trim())
     .pipe(z.string().min(1, "Task title is required.").max(500)),
   kind: z.string().trim().min(1).max(40).default("General"),
-  assignee: zRef,
+  assignees: zIdList,
   estimateHours: zEstimate,
   dueDate: zDate,
   plannedWeek: zDate.transform((d) => (d ? toMonday(d) : null)),
@@ -140,7 +140,7 @@ export function serializeTask(t: Lean, viewer?: Viewer) {
     order: t.order ?? 0,
     completedAt: t.completedAt ?? null,
     createdAt: t.createdAt,
-    assignee: userLite(t.assignee),
+    assignees: ((t.assignees as Parameters<typeof userLite>[0][]) ?? []).map(userLite).filter(Boolean),
     department: deptLite(t.department),
     approval: serializeTaskApproval(t, viewer),
     attachments: ((t.attachments ?? []) as Lean[]).map((a) => ({
@@ -153,9 +153,9 @@ export function serializeTask(t: Lean, viewer?: Viewer) {
     })),
     // canEdit: may change the status; canManage: may edit the task's details or delete it;
     // canAttach: may add and open files, which includes whoever raised the task.
-    canEdit: viewer ? canEditTask(viewer, { assignee: idOf(t.assignee) }) : undefined,
+    canEdit: viewer ? canEditTask(viewer, { assignees: t.assignees }) : undefined,
     canManage: viewer ? canManageTasks(viewer) : undefined,
-    canAttach: viewer ? canAttachToTask(viewer, { assignee: idOf(t.assignee), createdBy: idOf(t.createdBy) }) : undefined,
+    canAttach: viewer ? canAttachToTask(viewer, { assignees: t.assignees, createdBy: idOf(t.createdBy) }) : undefined,
   };
 }
 

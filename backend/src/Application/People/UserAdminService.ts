@@ -201,7 +201,7 @@ export async function deleteUser(actor: UserDoc, id: string) {
   }
 
   const [tasks, requests, teams, meetings, leads, posts] = await Promise.all([
-    Task.countDocuments({ assignee: user._id, status: { $nin: ["DONE"] } }),
+    Task.countDocuments({ assignees: user._id, status: { $nin: ["DONE"] } }),
     Request.countDocuments({ owner: user._id, status: { $nin: ["DONE", "CANCELLED"] } }),
     Department.countDocuments({ lead: user._id }),
     Meeting.countDocuments({ organizer: user._id }),

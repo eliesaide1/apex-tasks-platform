@@ -36,13 +36,13 @@ export async function getCompletedReport(viewer: UserDoc, input: unknown) {
 
   const tasks = (await Task.find({ status: "DONE", "approval.status": "APPROVED", completedAt: { $gte: start, $lt: end } })
     .sort({ completedAt: -1 })
-    .populate("assignee", "name avatarUrl title")
+    .populate("assignees", "name avatarUrl title")
     .populate({ path: "request", select: "number title project", populate: { path: "project", select: "code name color" } })
     .lean()) as unknown as Lean[];
 
   const rows = tasks.map((t) => {
     const request = t.request as { number: number; title: string; project: { _id: unknown; code: string; name: string; color: string } } | null;
-    const assignee = t.assignee as Ref;
+    const people = ((t.assignees as Ref[] | undefined) ?? []).filter(Boolean);
     const completedAt = t.completedAt as Date;
     const dueDate = (t.dueDate as Date | undefined) ?? null;
     // Due dates are calendar days: anything finished during that day counts as on time.
@@ -55,7 +55,7 @@ export async function getCompletedReport(viewer: UserDoc, input: unknown) {
       completedAt,
       dueDate,
       onTime: dueEnd ? completedAt < dueEnd : null,
-      assignee: assignee ? { id: String(assignee._id), name: assignee.name ?? "", avatarUrl: assignee.avatarUrl ?? null, title: assignee.title ?? "" } : null,
+      assignees: people.map((a) => ({ id: String(a!._id), name: a!.name ?? "", avatarUrl: a!.avatarUrl ?? null, title: a!.title ?? "" })),
       request: request
         ? {
             number: request.number,
@@ -66,16 +66,22 @@ export async function getCompletedReport(viewer: UserDoc, input: unknown) {
     };
   });
 
-  const byPerson = new Map<string, { person: (typeof rows)[number]["assignee"]; count: number; estimateMins: number; onTime: number; late: number }>();
+  const byPerson = new Map<string, { person: (typeof rows)[number]["assignees"][number] | null; count: number; estimateMins: number; onTime: number; late: number }>();
   const byProject = new Map<string, { project: NonNullable<(typeof rows)[number]["request"]>["project"]; count: number; estimateMins: number }>();
   for (const r of rows) {
-    const pk = r.assignee?.id ?? "unassigned";
-    const p = byPerson.get(pk) ?? { person: r.assignee, count: 0, estimateMins: 0, onTime: 0, late: 0 };
-    p.count += 1;
-    p.estimateMins += r.estimateMins ?? 0;
-    if (r.onTime === true) p.onTime += 1;
-    if (r.onTime === false) p.late += 1;
-    byPerson.set(pk, p);
+    // A task two people finished together counts once for each of them, and its estimate
+    // is split between them — the same arithmetic the workload board uses, so the two
+    // screens cannot disagree about how long a shared task took.
+    const share = (r.estimateMins ?? 0) / Math.max(r.assignees.length, 1);
+    for (const person of r.assignees.length ? r.assignees : [null]) {
+      const pk = person?.id ?? "unassigned";
+      const p = byPerson.get(pk) ?? { person, count: 0, estimateMins: 0, onTime: 0, late: 0 };
+      p.count += 1;
+      p.estimateMins += share;
+      if (r.onTime === true) p.onTime += 1;
+      if (r.onTime === false) p.late += 1;
+      byPerson.set(pk, p);
+    }
     if (r.request) {
       const j = byProject.get(r.request.project.id) ?? { project: r.request.project, count: 0, estimateMins: 0 };
       j.count += 1;

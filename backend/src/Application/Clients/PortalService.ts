@@ -217,7 +217,7 @@ type Addressee = { id: string; name: string; email: string };
 export async function recipientsFor(requestId: unknown): Promise<{ to: Addressee[]; cc: Addressee[]; bcc: Addressee[] }> {
   const [approvers, assigneeIds, settings] = await Promise.all([
     User.find({ active: true, canApproveRequests: true }).select("name email").lean(),
-    Task.find({ request: requestId, assignee: { $ne: null } }).distinct("assignee"),
+    Task.find({ request: requestId, assignees: { $ne: [] } }).distinct("assignees"),
     // Standing instructions from Admin → Settings: addresses that should be on every one
     // of these, which cannot be found from the request because they belong to nobody.
     getSettings(),

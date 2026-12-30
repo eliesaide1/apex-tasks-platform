@@ -5,6 +5,7 @@ import { hours } from "@/Shared/SharedFunctions";
 import { formatShortDate } from "@/Shared/format";
 import { useBackHere } from "@/hooks/useBack";
 import { AP_Avatar } from "./AP_Avatar";
+import { AP_People } from "./AP_People";
 import { AP_Badge } from "./AP_Badge";
 import { AP_EmptyState } from "./AP_EmptyState";
 
@@ -49,11 +50,8 @@ export function AP_DoneTaskTable({ tasks, zone }: { tasks: CompletedTask[]; zone
                 </div>
               </td>
               <td className="px-3 py-3">
-                {t.assignee ? (
-                  <span className="flex items-center gap-2 whitespace-nowrap">
-                    <AP_Avatar name={t.assignee.name} src={t.assignee.avatarUrl} size={24} />
-                    <span className="text-slate-700">{t.assignee.name}</span>
-                  </span>
+                {t.assignees.length ? (
+                  <AP_People people={t.assignees} size={24} className="whitespace-nowrap text-slate-700" />
                 ) : (
                   <span className="text-slate-400">Unassigned</span>
                 )}

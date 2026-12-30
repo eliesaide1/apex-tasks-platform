@@ -15,8 +15,10 @@ async function openTasksByUser(userIds: (string | Types.ObjectId)[]) {
   // Aggregations don't cast, so make sure ids are ObjectIds.
   const ids = userIds.map((id) => (typeof id === "string" ? new Types.ObjectId(id) : id));
   const rows = await Task.aggregate<{ _id: unknown; count: number }>([
-    { $match: { status: { $ne: "DONE" }, assignee: { $in: ids } } },
-    { $group: { _id: "$assignee", count: { $sum: 1 } } },
+    { $match: { status: { $ne: "DONE" }, assignees: { $in: ids } } },
+    { $unwind: "$assignees" },
+    { $match: { assignees: { $in: ids } } },
+    { $group: { _id: "$assignees", count: { $sum: 1 } } },
   ]);
   return new Map(rows.map((r) => [String(r._id), r.count]));
 }

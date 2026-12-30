@@ -29,10 +29,10 @@ export async function getWorkload(user: UserDoc, week: string | null) {
       // Tasks under a request still awaiting approval are not committed work yet.
       request: { $in: await Request.distinct("_id", { "approval.status": "APPROVED" }) },
       "approval.status": "APPROVED", // unposted tasks count towards nobody's capacity
-      assignee: { $ne: null },
+      assignees: { $ne: [] },
       $or: [{ plannedWeek: { $gte: weekStart, $lt: weekEnd } }, { plannedWeek: null, dueDate: { $gte: weekStart, $lt: weekEnd } }],
     })
-      .select("assignee estimateMins status")
+      .select("assignees estimateMins status")
       .lean(),
   ]);
 
@@ -42,9 +42,13 @@ export async function getWorkload(user: UserDoc, week: string | null) {
       const meetingMins = meetings
         .filter((m) => m.attendees.some((a) => String(a.user) === id && a.status !== "DECLINED"))
         .reduce((s, m) => s + (m.endMinute - m.startMinute), 0);
-      const mine = tasks.filter((t) => String(t.assignee) === id);
-      const plannedMins = mine.reduce((s, t) => s + (t.estimateMins ?? 0), 0);
-      const doneMins = mine.filter((t) => t.status === "DONE").reduce((s, t) => s + (t.estimateMins ?? 0), 0);
+      const mine = tasks.filter((t) => (t.assignees ?? []).some((a) => String(a) === id));
+      // An estimate is for the task, not for each person on it: three people on six hours
+      // is two hours of everybody's week, not six of each. Split evenly, because the
+      // platform is not told who is doing which part of it.
+      const share = (t: (typeof tasks)[number]) => (t.estimateMins ?? 0) / Math.max((t.assignees ?? []).length, 1);
+      const plannedMins = Math.round(mine.reduce((s, t) => s + share(t), 0));
+      const doneMins = Math.round(mine.filter((t) => t.status === "DONE").reduce((s, t) => s + share(t), 0));
       const dept = p.department as unknown as { name: string; color: string; order: number } | null;
       return {
         id,

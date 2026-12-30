@@ -314,15 +314,18 @@ function groupRequests(requests: TreeRequest[], view: View): Group[] {
     } else if (view === "status") {
       add(r.status, () => ({ key: r.status, label: REQUEST_STATUS_LABELS[r.status as RequestStatus] ?? r.status }), r);
     } else {
-      // By person: a request appears under each assignee, with only their tasks.
+      // By person: a request appears under everyone holding one of its tasks, with only
+      // their tasks. A task two people share is listed under both — it is on both their
+      // plates, and leaving it off one of them is how the second person never sees it.
       const byAssignee = new Map<string, TreeRequest["tasks"]>();
       for (const t of r.tasks) {
-        const k = t.assignee?.id ?? "unassigned";
-        byAssignee.set(k, [...(byAssignee.get(k) ?? []), t]);
+        for (const k of t.assignees.length ? t.assignees.map((a) => a.id) : ["unassigned"]) {
+          byAssignee.set(k, [...(byAssignee.get(k) ?? []), t]);
+        }
       }
       if (byAssignee.size === 0) byAssignee.set(r.owner?.id ?? "unassigned", []);
       for (const [k, tasks] of byAssignee) {
-        const p = tasks[0]?.assignee ?? (k === r.owner?.id ? r.owner : null);
+        const p = tasks.flatMap((t) => t.assignees).find((a) => a.id === k) ?? (k === r.owner?.id ? r.owner : null);
         add(k, () => (p ? { key: k, label: p.name, avatar: { name: p.name, src: p.avatarUrl } } : { key: k, label: "Unassigned" }), { ...r, tasks });
       }
     }

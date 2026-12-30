@@ -350,7 +350,7 @@ export const UploadClientMessageFile = (messageId: string, file: File, onProgres
 export const ClientMessageFileUrl = (messageId: string, fileId: string) => apiUrl(`/client/messages/${messageId}/attachments/${fileId}`);
 
 /** Hand a task to someone on the project's team (admins and the request's owner). */
-export const AssignTask = (id: string, assignee: string) => post<Ok>(`/task-items/${id}/assign`, { assignee });
+export const AssignTask = (id: string, assignees: string[]) => post<Ok>(`/task-items/${id}/assign`, { assignees });
 
 /** `mentions` names who to email — ids, not names parsed out of the text. */
 export const AddComment = (number: number, body: string, mentions?: { users: string[]; departments: string[] }) =>

@@ -21,9 +21,20 @@ const taskSchema = new Schema(
     completedAt: Date,
     request: { type: ObjectId, ref: "Request", required: true, index: true },
     // Set when the task was raised for several departments at once: each gets its own
-    // task, carrying its own status and assignee, so one finishing leaves the rest open.
+    // task, carrying its own status and people, so one finishing leaves the rest open.
     department: { type: ObjectId, ref: "Department", default: null },
-    assignee: { type: ObjectId, ref: "User", default: null, index: true },
+    /**
+     * Everybody on this task.
+     *
+     * A list rather than one person, because work is shared: two developers on the same
+     * screen, or a writer and a designer on the same post. One task with two names on it
+     * keeps one status and one conversation, where two copies of it would drift apart and
+     * both be half true.
+     *
+     * Mongo matches `{ assignees: id }` against an array the same way it matched the old
+     * single field, so "tasks that are mine" reads exactly as it did.
+     */
+    assignees: { type: [{ type: ObjectId, ref: "User" }], default: [], index: true },
     createdBy: { type: ObjectId, ref: "User", default: null },
     meeting: { type: ObjectId, ref: "Meeting", default: null },
     attachments: { type: [attachmentSchema], default: [] },

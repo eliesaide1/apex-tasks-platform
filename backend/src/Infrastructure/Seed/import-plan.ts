@@ -184,7 +184,8 @@ try {
     title: t.title,
     description: t.description ?? "",
     kind: t.kind ?? "Development",
-    assignee: idOf(t.assignee ?? r.assignee),
+    // The plan names one developer per task; the API takes a list.
+    assignees: [idOf(t.assignee ?? r.assignee)].filter(Boolean),
     estimateHours: t.estimateHours ?? null,
     dueDate: t.dueDate ?? null,
     // So the task shows up on its owner's My week rather than only in the tree; the

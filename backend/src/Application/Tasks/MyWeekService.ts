@@ -37,7 +37,7 @@ export async function getMyWeek(viewer: UserDoc, q: Record<string, string | unde
   const [weekTasks, overdue] = await Promise.all([
     Task.find({
       ...scope,
-      assignee: person._id,
+      assignees: person._id,
       $or: [{ dueDate: { $gte: weekStart, $lt: weekEnd } }, { plannedWeek: weekStart }],
     })
       .sort({ dueDate: 1, createdAt: 1 })
@@ -45,22 +45,24 @@ export async function getMyWeek(viewer: UserDoc, q: Record<string, string | unde
       .lean(),
     // Overdue only matters when looking at the current week.
     isCurrentWeek
-      ? Task.find({ ...scope, assignee: person._id, status: { $ne: "DONE" }, dueDate: { $lt: weekStart } })
+      ? Task.find({ ...scope, assignees: person._id, status: { $ne: "DONE" }, dueDate: { $lt: weekStart } })
           .sort({ dueDate: 1 })
           .populate(populateRequest)
           .lean()
       : Promise.resolve([]),
   ]);
 
-  // The assignee is dropped from the row — on one person's week it is the same person on
-  // every card, and the header already names them. Dropped *after* serialising, because
-  // the permission flags are computed from it: nulling it first made every task look
-  // unassigned, which left the tick box disabled for everyone except the admins.
+  // The person whose week this is drops out of the row — they are on every card, and the
+  // header already names them. Anyone sharing the task stays, because "who else is on
+  // this" is the thing a shared task most needs to say. Emptied *after* serialising:
+  // the permission flags are computed from the list, and clearing it first made every
+  // task look unassigned, which left the tick box disabled for everyone but the admins.
   const toJson = (t: Lean) => {
     const r = t.request as Lean | null;
+    const row = serializeTask(t, viewer);
     return {
-      ...serializeTask(t, viewer),
-      assignee: null,
+      ...row,
+      assignees: row.assignees.filter((a) => a && a.id !== String(person._id)),
       request: r
         ? { number: r.number as number, title: r.title as string, project: { code: r.project?.code ?? "", color: r.project?.color ?? "#087c73" } }
         : null,

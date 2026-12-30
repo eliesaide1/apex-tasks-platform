@@ -5,10 +5,11 @@ import { useLookups } from "@/hooks/useLookups";
 import { AP_Checkbox } from "./AP_Checkbox";
 import { AP_Field } from "./AP_Field";
 import { AP_Input } from "./AP_Input";
+import { AP_PeoplePicker } from "./AP_PeoplePicker";
 import { AP_Select } from "./AP_Select";
 import { AP_Textarea } from "./AP_Textarea";
 
-type Option = { id: string; name: string };
+type Option = { id: string; name: string; title?: string; avatarUrl?: string | null };
 
 /** Fields for creating/editing one task. Names match the backend task input. */
 export function AP_TaskFields({
@@ -22,7 +23,7 @@ export function AP_TaskFields({
   task?: {
     title: string;
     kind: string;
-    assignee: { id: string } | null;
+    assignees: { id: string }[];
     estimateMins: number | null;
     dueDate: string | null;
     plannedWeek: string | null;
@@ -35,6 +36,7 @@ export function AP_TaskFields({
   const { departments } = useLookups();
   const [picked, setPicked] = useState<string[]>([]);
   const fannedOut = picked.length > 0;
+  const [assignees, setAssignees] = useState<string[]>(() => (task?.assignees ?? []).map((a) => a.id));
   return (
     <div className="grid gap-3 sm:grid-cols-6">
       <AP_Field label="Task" className="sm:col-span-6">
@@ -48,28 +50,22 @@ export function AP_TaskFields({
           ))}
         </AP_Select>
       </AP_Field>
-      <AP_Field
-        label="Assignee"
-        className="sm:col-span-2"
-        hint={fannedOut ? "each department's lead" : undefined}
-      >
-        <AP_Select name="assignee" defaultValue={task?.assignee?.id ?? ""} disabled={fannedOut}>
-          <option value="">Unassigned</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </AP_Select>
-      </AP_Field>
-      <AP_Field label="Estimate (h)" className="sm:col-span-2">
+      <AP_Field label="Estimate (h)" className="sm:col-span-2" hint="for the task, shared between whoever is on it">
         <AP_Input name="estimateHours" type="number" min={0} step={0.25} defaultValue={task?.estimateMins != null ? task.estimateMins / 60 : ""} />
       </AP_Field>
-      <AP_Field label="Due" className="sm:col-span-3">
+      <AP_Field label="Due" className="sm:col-span-2">
         <AP_Input name="dueDate" type="date" defaultValue={toDateInput(task?.dueDate)} />
       </AP_Field>
-      <AP_Field label="Planned week (any day)" className="sm:col-span-3">
+      <AP_Field label="Planned week (any day)" className="sm:col-span-2">
         <AP_Input name="plannedWeek" type="date" defaultValue={toDateInput(task?.plannedWeek)} />
+      </AP_Field>
+      <AP_Field
+        group
+        label="Who is on it"
+        className="sm:col-span-6"
+        hint={fannedOut ? "each department's lead takes its own copy" : "one person or several — they share the task"}
+      >
+        <AP_PeoplePicker name="assignees" people={people} value={assignees} onChange={setAssignees} disabled={fannedOut} />
       </AP_Field>
       <AP_Field label="Blocker" className="sm:col-span-6">
         <AP_Input name="blocker" maxLength={500} defaultValue={task?.blocker ?? ""} placeholder="What is stopping this task, if anything" />
