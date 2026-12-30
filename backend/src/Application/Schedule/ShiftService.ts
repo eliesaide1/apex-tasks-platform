@@ -1,15 +1,20 @@
 // Punching in and out, and the hours that come out of it.
 //
-// The clock is the server's. A shift opens when somebody presses check in and stays open
-// until a check out closes it — closing the tab, sleeping the laptop or losing the
-// connection does nothing to it, because most work does not happen inside this website.
-// Anything that ended a shift when the site was closed would quietly bill a developer
-// nothing for the four hours they spent in an editor.
+// A shift ends when the person checks out, or when the site goes quiet. While it is open
+// their page says "still here" every half minute; silence for longer than the grace
+// window means they are gone, and the shift is closed at the last of those beats — the
+// moment they actually went quiet, not the moment the server noticed. That one rule
+// covers a closed tab, a shut laptop, a flat battery and a dead connection alike, because
+// all four produce the same thing: no more beats.
 //
-// That leaves the opposite failure — a shift nobody remembered to close — and it is
-// handled where it belongs: a shift still open long after any plausible day is closed by
-// the server, at the end of that day's declared working hours when there are any, and
-// flagged as a guess so the person can correct it.
+// The grace window is three minutes rather than seconds, and the reason is this platform
+// itself: a deploy takes the API down for a minute or two, and a shorter window would
+// check out the entire company every time one went out.
+//
+// Two things the beat cannot see, so they are handled separately. A tab left open on a
+// machine nobody is at keeps beating — the fourteen-hour backstop closes that, at the end
+// of the day's declared working hours. And a shift closed by either rule is marked as
+// such, so a time nobody punched never passes for one somebody did.
 import { z } from "zod";
 import { Availability, Shift, STAFF, User, type UserDoc } from "../../Model";
 import { badRequest, notFound } from "../Common/errors";
@@ -19,19 +24,38 @@ import { canSeeAllTasks } from "../Common/permissions";
 import { utcToZoned, zonedToUtc } from "../Shared/time";
 import { buildWorkbook } from "../Shared/xlsx";
 
-/** Past this, a shift is not a long day — it is one somebody forgot about. */
+/**
+ * How long the site may be silent before the person counts as gone.
+ *
+ * Three missed beats. Long enough to survive a browser restart, a lift, a tunnel and a
+ * deploy of this platform; short enough that a closed laptop is a check out within
+ * minutes. It only decides how long we wait before believing the silence — the time
+ * recorded is the last beat either way.
+ */
+const GRACE_MINUTES = 3;
+
+/** Past this, a tab is still beating but nobody is at it. */
 const ABANDONED_AFTER_HOURS = 14;
 /** What an unclocked day is worth when there are no declared hours to go by. */
 const ASSUMED_DAY_HOURS = 8;
 
 const HOUR = 60 * 60 * 1000;
 
-type ShiftRow = { id: string; startedAt: Date; endedAt: Date | null; endedAutomatically: boolean };
+export type EndedBy = "THEM" | "DISCONNECT" | "SYSTEM";
 
-const row = (s: { _id: unknown; startedAt: Date; endedAt?: Date | null; endedAutomatically?: boolean }): ShiftRow => ({
+type ShiftRow = { id: string; startedAt: Date; endedAt: Date | null; endedBy: EndedBy | null; endedAutomatically: boolean };
+
+const row = (s: {
+  _id: unknown;
+  startedAt: Date;
+  endedAt?: Date | null;
+  endedBy?: string | null;
+  endedAutomatically?: boolean;
+}): ShiftRow => ({
   id: String(s._id),
   startedAt: s.startedAt,
   endedAt: s.endedAt ?? null,
+  endedBy: (s.endedBy as EndedBy | null) ?? null,
   endedAutomatically: !!s.endedAutomatically,
 });
 
@@ -62,22 +86,71 @@ async function likelyEnd(userId: string, startedAt: Date, zone: string, now: Dat
 }
 
 /**
- * Close anything left running past a believable day.
+ * Settle every shift that should no longer be running.
  *
- * Lazy rather than scheduled: it runs whenever somebody's hours are read or written, which
- * is every time the answer could matter. A nightly job would be a second thing to keep
- * alive for a question that is only ever asked out loud.
+ * Silence first: a shift whose page stopped saying "still here" ends at its last beat. A
+ * shift with no beat at all is one from before this existed, or one opened seconds ago;
+ * either way its start stands in, so nothing is ever closed before it began.
+ *
+ * Then the backstop, for the tab still beating on a machine nobody is at.
+ *
+ * Called from the sweeper on a timer *and* lazily wherever hours are read, so an answer is
+ * never wrong because a background job missed a tick.
  */
-async function closeAbandoned(users: { id: string; timezone: string }[], now = new Date()) {
-  const cutoff = new Date(now.getTime() - ABANDONED_AFTER_HOURS * HOUR);
-  const open = await Shift.find({ user: { $in: users.map((u) => u.id) }, endedAt: null, startedAt: { $lt: cutoff } });
-  for (const shift of open) {
-    const zone = users.find((u) => u.id === String(shift.user))?.timezone ?? "UTC";
-    shift.endedAt = await likelyEnd(String(shift.user), shift.startedAt, zone, now);
+async function settleOpenShifts(users: { id: string; timezone: string }[], now = new Date()) {
+  if (users.length === 0) return 0;
+  const ids = users.map((u) => u.id);
+  const silentSince = new Date(now.getTime() - GRACE_MINUTES * 60_000);
+  const abandonedSince = new Date(now.getTime() - ABANDONED_AFTER_HOURS * HOUR);
+
+  const gone = await Shift.find({
+    user: { $in: ids },
+    endedAt: null,
+    startedAt: { $lt: silentSince },
+    $or: [{ lastBeatAt: { $lt: silentSince } }, { lastBeatAt: null }],
+  });
+  for (const shift of gone) {
+    const quietAt = shift.lastBeatAt ?? shift.startedAt;
+    shift.endedAt = new Date(Math.max(quietAt.getTime(), shift.startedAt.getTime()));
+    shift.endedBy = "DISCONNECT";
     shift.endedAutomatically = true;
     await shift.save();
   }
-  return open.length;
+
+  const abandoned = await Shift.find({ user: { $in: ids }, endedAt: null, startedAt: { $lt: abandonedSince } });
+  for (const shift of abandoned) {
+    const zone = users.find((u) => u.id === String(shift.user))?.timezone ?? "UTC";
+    shift.endedAt = await likelyEnd(String(shift.user), shift.startedAt, zone, now);
+    shift.endedBy = "SYSTEM";
+    shift.endedAutomatically = true;
+    await shift.save();
+  }
+
+  return gone.length + abandoned.length;
+}
+
+/**
+ * The sweep, for everybody.
+ *
+ * Without it a shift stays open in the database until somebody happens to read it, and
+ * "who is in right now" would be answered by whoever last opened a page.
+ */
+export async function settleEveryone() {
+  const people = await User.find({ active: true }).select("timezone").lean();
+  return settleOpenShifts(people.map((p) => ({ id: String(p._id), timezone: p.timezone ?? "UTC" })));
+}
+
+/**
+ * "Still here", from the page of the person it belongs to.
+ *
+ * Throttled: the page asks every half minute and the write only happens when the last one
+ * is getting old, so this costs about one small update per person per minute.
+ */
+async function beat(userId: string, now: Date) {
+  const open = await Shift.findOne({ user: userId, endedAt: null }).select("lastBeatAt").lean();
+  if (!open) return;
+  const last = open.lastBeatAt?.getTime() ?? 0;
+  if (now.getTime() - last > 20_000) await Shift.updateOne({ _id: open._id }, { lastBeatAt: now });
 }
 
 /** Minutes of `shift` that fall inside [from, to). An open shift counts up to `now`. */
@@ -132,7 +205,10 @@ function breakdown(shifts: ShiftRow[], weekStart: Date, zone: string, now: Date)
 /** Somebody's own clock: what is running, what today and this week add up to. */
 export async function myShifts(user: UserDoc, weekParam?: string) {
   const now = new Date();
-  await closeAbandoned([{ id: user.id, timezone: user.timezone }], now);
+  // Settle first, then beat: a page coming back after five minutes away must find the
+  // shift already closed at the moment it went quiet, not revive it with a late beat.
+  await settleOpenShifts([{ id: user.id, timezone: user.timezone }], now);
+  await beat(user.id, now);
 
   const anchor = weekParam && !Number.isNaN(Date.parse(weekParam)) ? new Date(weekParam) : now;
   const { start, end } = localWeek(anchor, user.timezone);
@@ -152,7 +228,11 @@ export async function myShifts(user: UserDoc, weekParam?: string) {
 
   return {
     open: open ? row(open) : null,
-    /** Shown once, so a guessed end is not something the person finds out at payroll. */
+    /**
+     * The last end the person did not punch themselves, so it is not something they find
+     * out about at payroll. Carries its reason: "the site closed" and "you left this
+     * running overnight" want different words.
+     */
     guessed: lastClosed && lastClosed.endedAt && lastClosed.endedAt.getTime() > now.getTime() - 7 * 24 * HOUR ? row(lastClosed) : null,
     todayMinutes: shifts.reduce((s, sh) => s + minutesWithin(sh, today, tomorrow, now), 0),
     weekStart: start,
@@ -164,9 +244,9 @@ export async function myShifts(user: UserDoc, weekParam?: string) {
 
 export async function checkIn(user: UserDoc) {
   const now = new Date();
-  await closeAbandoned([{ id: user.id, timezone: user.timezone }], now);
+  await settleOpenShifts([{ id: user.id, timezone: user.timezone }], now);
   if (await Shift.exists({ user: user._id, endedAt: null })) throw badRequest("You are already checked in.");
-  await Shift.create({ user: user._id, startedAt: now, endedAt: null });
+  await Shift.create({ user: user._id, startedAt: now, endedAt: null, lastBeatAt: now });
   return myShifts(user);
 }
 
@@ -174,6 +254,7 @@ export async function checkOut(user: UserDoc) {
   const open = await Shift.findOne({ user: user._id, endedAt: null });
   if (!open) throw badRequest("You are not checked in.");
   open.endedAt = new Date();
+  open.endedBy = "THEM";
   open.endedAutomatically = false;
   await open.save();
   return myShifts(user);
@@ -224,7 +305,7 @@ export async function weekMinutesByUser(viewer: UserDoc, weekStartDate: Date) {
   const people = await User.find(canSeeAllTasks(viewer) ? { active: true } : { _id: viewer._id })
     .select("timezone")
     .lean();
-  await closeAbandoned(people.map((p) => ({ id: String(p._id), timezone: p.timezone ?? "UTC" })), now);
+  await settleOpenShifts(people.map((p) => ({ id: String(p._id), timezone: p.timezone ?? "UTC" })), now);
 
   const shifts = await Shift.find({
     user: { $in: people.map((p) => p._id) },
@@ -270,7 +351,7 @@ export type AttendanceDay = {
    * a row collapsed to the first in and the last out reads like one long day and quietly
    * hides when they were away.
    */
-  punches: { in: string; out: string | null; minutes: number; closedBy: "them" | "system" | "running" }[];
+  punches: { in: string; out: string | null; minutes: number; closedBy: PunchEnd }[];
   /** True when any part of the day was closed by the server rather than by the person. */
   guessed: boolean;
 };
@@ -282,8 +363,11 @@ export type AttendanceShift = {
   checkedIn: string;
   checkedOut: string | null;
   minutes: number;
-  closedBy: "them" | "system" | "running";
+  closedBy: PunchEnd;
 };
+
+/** How a punch ended, as the report says it. */
+export type PunchEnd = "them" | "disconnect" | "system" | "running";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -318,7 +402,7 @@ export async function attendance(viewer: UserDoc, query: { from?: string; to?: s
     .populate("department", "name")
     .lean();
 
-  await closeAbandoned(people.map((p) => ({ id: String(p._id), timezone: p.timezone ?? "UTC" })), now);
+  await settleOpenShifts(people.map((p) => ({ id: String(p._id), timezone: p.timezone ?? "UTC" })), now);
 
   const shifts = await Shift.find({
     user: { $in: people.map((p) => p._id) },
@@ -344,7 +428,13 @@ export async function attendance(viewer: UserDoc, query: { from?: string; to?: s
     const minutes = minutesWithin(row(s), from, to, now);
     const dept = person.department as unknown as { name: string } | null;
 
-    const closedBy = (!s.endedAt ? "running" : s.endedAutomatically ? "system" : "them") as "them" | "system" | "running";
+    const closedBy: PunchEnd = !s.endedAt
+      ? "running"
+      : s.endedBy === "DISCONNECT"
+        ? "disconnect"
+        : s.endedBy === "SYSTEM" || s.endedAutomatically
+          ? "system"
+          : "them";
     const punch = { in: asClock(s.startedAt, personZone), out: s.endedAt ? asClock(s.endedAt, personZone) : null, minutes, closedBy };
 
     rows.push({
@@ -412,7 +502,12 @@ const hours = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
 /** The same report as the bytes of a spreadsheet. */
 export async function attendanceWorkbook(viewer: UserDoc, query: { from?: string; to?: string; user?: string }) {
   const report = await attendance(viewer, query);
-  const closedBy = { them: "Checked out", system: "Closed by system", running: "Still checked in" } as const;
+  const closedBy = {
+    them: "Checked out",
+    disconnect: "Site closed",
+    system: "Left running — closed by system",
+    running: "Still checked in",
+  } as const;
 
   const workbook = buildWorkbook([
     {
@@ -441,7 +536,7 @@ export async function attendanceWorkbook(viewer: UserDoc, query: { from?: string
         d.shiftCount,
         d.punches.map((p) => `${p.in}–${p.out ?? "…"}`).join(", "),
         hours(d.minutes),
-        d.guessed ? "End closed by system" : null,
+        d.punches.some((p) => p.closedBy === "disconnect") ? "Ended when the site closed" : d.guessed ? "Left running — closed by system" : null,
       ]),
     },
     {

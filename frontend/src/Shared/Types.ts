@@ -138,12 +138,16 @@ export type WorkloadRow = {
 };
 export type Workload = { weekStart: string; rows: WorkloadRow[] };
 
+/** How a shift ended: a real check out, the site going quiet, or the backstop. */
+export type EndedBy = "THEM" | "DISCONNECT" | "SYSTEM";
+
 /** One stretch of work. `endedAt` null means the clock is still running. */
 export type Shift = {
   id: string;
   startedAt: string;
   endedAt: string | null;
-  /** The server closed this one because it was left open; the end is its guess. */
+  endedBy: EndedBy | null;
+  /** The person did not punch this end; the server wrote it. */
   endedAutomatically: boolean;
 };
 
@@ -161,7 +165,7 @@ export type AttendanceDay = {
   shiftCount: number;
   minutes: number;
   /** Every punch of the day, in order — three times in and out is three pairs. */
-  punches: { in: string; out: string | null; minutes: number; closedBy: "them" | "system" | "running" }[];
+  punches: { in: string; out: string | null; minutes: number; closedBy: "them" | "disconnect" | "system" | "running" }[];
   /** Some part of this day was closed by the server rather than by the person. */
   guessed: boolean;
 };
@@ -177,7 +181,7 @@ export type AttendanceReport = {
     checkedIn: string;
     checkedOut: string | null;
     minutes: number;
-    closedBy: "them" | "system" | "running";
+    closedBy: "them" | "disconnect" | "system" | "running";
   }[];
   totals: { id: string; name: string; title: string; minutes: number; days: number }[];
   people: { id: string; name: string }[];

@@ -29,18 +29,29 @@ const compact = (mins: number) => {
 /**
  * Punching in and out, in the top bar.
  *
- * The clock is the server's; this says what it reads and sends the two instructions.
- * Closing the tab, sleeping the laptop or losing the connection therefore costs nobody
- * their hours — which is the point, because most of the work does not happen on this
- * website, and a shift that ended when the site closed would pay a developer nothing for
- * an afternoon spent in their editor.
+ * This poll is also the heartbeat. While a shift is open the page asks the server for the
+ * clock every half minute, and that same request is what says "still here" — so there is
+ * no second timer and no extra traffic. Stop asking for longer than the grace window and
+ * the server ends the shift at the last one, which is how closing the tab, shutting the
+ * laptop or losing the connection all end up as a check out at the right time.
+ *
+ * `refetchIntervalInBackground` is what makes that true rather than nearly true. Without
+ * it React Query stops polling the moment the window loses focus, and somebody who
+ * switched to their editor with the site still open would be checked out three minutes
+ * later for working.
  *
  * Only the open shift's own elapsed time ticks locally. The day and week totals are left
- * exactly as the server gave them, a minute old at worst, rather than added to and so
- * counting the running shift twice.
+ * exactly as the server gave them rather than added to, which would count the running
+ * shift twice.
  */
 export function AP_Punch() {
-  const { data } = useQuery({ queryKey: KEY, queryFn: () => GetMyShifts(), refetchInterval: 60_000 });
+  const { data } = useQuery({
+    queryKey: KEY,
+    queryFn: () => GetMyShifts(),
+    // Half the beat the server expects, so one dropped request is not a check out.
+    refetchInterval: (query) => (query.state.data?.open ? 30_000 : 60_000),
+    refetchIntervalInBackground: true,
+  });
   const [panel, setPanel] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -132,6 +143,12 @@ export function AP_Punch() {
             <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">This week</span>
             <span className="text-sm font-semibold tabular-nums text-slate-800">{hm(data.weekMinutes)}</span>
           </div>
+          {/* Said in the panel rather than in a help page nobody opens: the rule is new,
+              and on a phone it bites the first time somebody switches apps. */}
+          <p className="mt-2 text-[11px] leading-snug text-slate-500">
+            Closing this site checks you out — including shutting the laptop or losing your connection. On a phone, so does
+            switching to another app.
+          </p>
           <ul className="mt-2 space-y-1">
             {data.days.map((d) => (
               <li key={d.date} className="flex items-center justify-between text-sm">
@@ -148,8 +165,17 @@ export function AP_Punch() {
               <p className="flex gap-1.5">
                 <TriangleAlert className="mt-px size-3.5 shrink-0" />
                 <span>
-                  A shift from {dayOf(guessed.startedAt)} was left running, so it was closed for you at{" "}
-                  <strong>{clock(guessed.endedAt)}</strong>.
+                  {guessed.endedBy === "DISCONNECT" ? (
+                    <>
+                      Your {dayOf(guessed.startedAt)} shift ended at <strong>{clock(guessed.endedAt)}</strong>, when this site
+                      stopped answering.
+                    </>
+                  ) : (
+                    <>
+                      A shift from {dayOf(guessed.startedAt)} was left running, so it was closed for you at{" "}
+                      <strong>{clock(guessed.endedAt)}</strong>.
+                    </>
+                  )}
                 </span>
               </p>
               <label className="mt-2 flex items-center gap-2">

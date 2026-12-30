@@ -15,6 +15,14 @@ import { AP_Select } from "@/components/AP_Select";
 
 const hm = (mins: number) => (mins <= 0 ? "—" : formatDuration(mins));
 
+/** Why a punch ended, where that is not simply "they pressed check out". */
+const endNote: Record<string, string | null> = {
+  them: null,
+  running: null,
+  disconnect: "site closed",
+  system: "left running",
+};
+
 /** The same, but a running shift says "0 min" rather than looking like missing data. */
 const dayHours = (d: { minutes: number; punches: { out: string | null }[] }) =>
   d.punches.some((p) => p.out === null) ? formatDuration(Math.max(d.minutes, 0)) : hm(d.minutes);
@@ -53,7 +61,7 @@ export default function AttendanceScreen() {
       <AP_PageHeader
         title="Attendance"
         count={report ? report.days.length : undefined}
-        description="Check-in and check-out times, day by day. Each time is in the clock of the person who punched it."
+        description="Check-in and check-out times, day by day, in the clock of the person who punched them. A shift ends when they check out or when their site goes quiet."
         actions={
           <a
             href={attendanceFileUrl(query)}
@@ -103,7 +111,7 @@ export default function AttendanceScreen() {
                       three pairs, and they are the point of the row. */}
                   <span className="flex w-full flex-wrap gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums">
                     {d.punches.map((p, i) => (
-                      <span key={`${p.in}-${i}`} className={p.closedBy === "system" ? "text-amber-700" : undefined}>
+                      <span key={`${p.in}-${i}`} className={endNote[p.closedBy] ? "text-amber-700" : undefined}>
                         {p.in} → {p.out ?? "now"}
                         {i < d.punches.length - 1 && " ·"}
                       </span>
@@ -152,9 +160,9 @@ export default function AttendanceScreen() {
                         {d.punches.map((p, i) => (
                           <span key={`${p.out ?? "open"}-${i}`} className="block">
                             {p.out ?? <span className="text-emerald-700">still checked in</span>}
-                            {p.closedBy === "system" && (
+                            {endNote[p.closedBy] && (
                               <span className="ml-1 inline-flex items-center gap-1 text-xs text-amber-700">
-                                <TriangleAlert className="size-3" /> closed by system
+                                <TriangleAlert className="size-3" /> {endNote[p.closedBy]}
                               </span>
                             )}
                           </span>
